@@ -15,7 +15,7 @@ describe('cron /api/cron/stripe-sync', () => {
     jest.clearAllMocks();
     process.env.CRON_SECRET = 'top-secret';
     (process.env as Record<string, string>).NODE_ENV = 'production';
-    mockSync.mockResolvedValue({ scanned: 12, inserted: 2, updated: 0, skipped: [], errors: [], touchedStudents: ['e1', 'e2'] });
+    mockSync.mockResolvedValue({ scanned: 12, inserted: 2, updated: 0, skipped: [], errors: [], touchedStudents: ['e1', 'e2'], cancelledSubscriptions: [] });
     mockPaid.mockResolvedValue(undefined);
   });
   afterAll(() => {

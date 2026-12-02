@@ -11,6 +11,7 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { canonicalBumpSlugs, canonicalFormationSlug } from '@/lib/formation-aliases';
 import { addedFormationCharge, bumpPriceMetadataKey, getFamilyCheckoutTotal, getNamedChildren, getSiblingDiscount } from '@/lib/pricing';
 import { DISTANCIEL_OFFER, addedFormationOfferPrice, applyDistancielOffer } from '@/lib/distanciel-offer';
+import { PRESENTIEL_REOPENS_LABEL, isPresentielRegistrationClosed } from '@/lib/presentiel-registration-window';
 import { fulfillCheckoutSession } from '@/lib/stripe-checkout-fulfillment';
 import { getStripeClient, resolveStripeAccount } from '@/lib/stripe-accounts';
 import {
@@ -52,25 +53,13 @@ export async function POST(req: Request) {
     // Anciens slugs / alias (arabe_coran_junior, tilawa → memoriser_coran…) → formation officielle
     formationId = canonicalFormationSlug(formationId);
 
-    // --- SÉCURITÉ : BLOCAGE DES INSCRIPTIONS PRÉSENTIELLES (30 Nov - 30 Avril) ---
+    // --- SÉCURITÉ : BLOCAGE DES INSCRIPTIONS PRÉSENTIELLES (1er janvier → 30 avril) ---
     const isPlanPresentiel = formationId.toLowerCase().includes('presentiel') || formationId === 'femme_debutante' || formationId === 'femme_intermediaire';
     if (isPlanPresentiel) {
-      const today = new Date();
-      const currentMonth = today.getMonth(); // 0 = Janvier, 11 = Décembre
-      const currentDay = today.getDate();
-
-      let isPresentielBlocked = false;
-      if (currentMonth === 11 || currentMonth === 0 || currentMonth === 1 || currentMonth === 2) {
-        isPresentielBlocked = true; // Dec, Jan, Feb, Mar
-      } else if (currentMonth === 10 && currentDay >= 30) {
-        isPresentielBlocked = true; // A partir du 30 Novembre
-      } else if (currentMonth === 3 && currentDay < 30) {
-        isPresentielBlocked = true; // Jusqu'au 29 Avril
-      }
-
+      const isPresentielBlocked = isPresentielRegistrationClosed();
       if (isPresentielBlocked) {
         return NextResponse.json(
-          { error: 'Les inscriptions en présentiel sont fermées jusqu\'au 30 avril.' },
+          { error: `Les inscriptions en présentiel sont fermées jusqu'au ${PRESENTIEL_REOPENS_LABEL}.` },
           { status: 400 }
         );
       }

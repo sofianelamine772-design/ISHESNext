@@ -43,12 +43,54 @@ export async function POST(req: Request) {
       console.log(
         `[WEBHOOK] fulfill ${session.id}: ok=${result.ok} students=${result.studentIds.length} email=${result.payerEmail} reason=${result.reason || ''}`,
       );
+
+      // Paiement en N fois : la date de fin est posée dans Stripe dès la 1re
+      // échéance, pour que l'abonnement s'arrête tout seul même si le site
+      // ne reçoit plus aucun événement ensuite.
+      const rawSub = (session as any).subscription;
+      const subscriptionId = typeof rawSub === 'string' ? rawSub : rawSub?.id || null;
+      if (session.mode === 'subscription' && subscriptionId) {
+        try {
+          const { enforceInstallmentStop } = await import('@/lib/stripe-subscription-stop');
+          const stop = await enforceInstallmentStop(stripe as any, subscriptionId);
+          console.log(`[WEBHOOK] Abonnement ${subscriptionId} : ${stop.action} (${stop.paidCount}/${stop.total}) dès l'inscription.`);
+        } catch (subErr) {
+          console.error('[WEBHOOK sub cancel_at (checkout) error]', subErr);
+        }
+      }
     }
 
     if (event.type === 'invoice.payment_succeeded' || event.type === 'invoice.payment_failed') {
       const invoice = event.data.object as Stripe.Invoice;
       const status = event.type === 'invoice.payment_succeeded' ? 'succeeded' : 'failed';
-      const { recordInvoicePayment } = await import('@/lib/stripe-invoice-sync');
+      const { recordInvoicePayment, removeVoidedInvoicePayment } = await import('@/lib/stripe-invoice-sync');
+      const { enforceInstallmentStop } = await import('@/lib/stripe-subscription-stop');
+
+      const rawSub = (invoice as any).subscription;
+      const subscriptionId =
+        typeof rawSub === 'string' ? rawSub : rawSub?.id || null;
+
+      // Échec sur un abonnement déjà soldé (N mensualités payées) : ce
+      // prélèvement n'est pas dû. On arrête l'abonnement, on annule la facture,
+      // et on n'enregistre ni échec ni relance.
+      if (status === 'failed' && subscriptionId) {
+        try {
+          const stop = await enforceInstallmentStop(stripe as any, subscriptionId);
+          if (stop.action === 'cancelled' && stop.voidedInvoiceIds.includes(invoice.id!)) {
+            const removed = await removeVoidedInvoicePayment(invoice.id!);
+            console.log(
+              `[WEBHOOK] Facture ${invoice.id} annulée : abonnement ${subscriptionId} déjà soldé (${stop.paidCount}/${stop.total}).`,
+            );
+            if (removed?.etudiantId) {
+              const { syncStudentPaidStatus } = await import('@/app/actions/students');
+              await syncStudentPaidStatus(removed.etudiantId);
+            }
+            return new NextResponse(null, { status: 200 });
+          }
+        } catch (stopErr) {
+          console.error('[WEBHOOK sub stop (failed) error]', stopErr);
+        }
+      }
 
       const result = await recordInvoicePayment({ stripe, invoice, status, stripeAccount });
       console.log(`[WEBHOOK] invoice ${invoice.id} ${status} → ${result.action}${'reason' in result ? ` (${result.reason})` : ''}`);
@@ -80,57 +122,11 @@ export async function POST(req: Request) {
         await syncStudentPaidStatus(result.etudiantId);
       }
 
-      const rawSub = (invoice as any).subscription;
-      const subscriptionId =
-        typeof rawSub === 'string' ? rawSub : rawSub?.id || null;
-
       if (event.type === 'invoice.payment_succeeded' && subscriptionId) {
         try {
-          const {
-            computeInstallmentCancelAt,
-            shouldCancelSubscriptionNow,
-          } = await import('@/lib/stripe-subscription-stop');
-          const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-          const total = parseInt(String(subscription.metadata?.installments_total || ''), 10);
-          if (Number.isFinite(total) && total > 0) {
-            const invoices = await stripe.invoices.list({
-              subscription: subscription.id,
-              status: 'paid',
-              limit: 100,
-            });
-            const paidCount = invoices.data.length;
-
-            if (shouldCancelSubscriptionNow({ installmentsTotal: total, paidInvoiceCount: paidCount })) {
-              // Dernière mensualité encaissée → plus aucun prélèvement suivant
-              // (y compris après une promo qui a baissé le montant mensuel).
-              if (subscription.status === 'active' || subscription.status === 'trialing') {
-                await stripe.subscriptions.cancel(subscription.id);
-              } else {
-                await stripe.subscriptions.update(subscription.id, {
-                  cancel_at_period_end: true,
-                });
-              }
-              console.log(
-                `[WEBHOOK] Abonnement ${subscription.id} annulé après ${paidCount}/${total} mensualités.`,
-              );
-            } else if (subscription.status === 'active' || subscription.status === 'trialing') {
-              // Filet natif Stripe : même si un webhook futur rate, l'abo s'arrête.
-              const cancelAt = computeInstallmentCancelAt({
-                installmentsTotal: total,
-                paidInvoiceCount: paidCount,
-                currentPeriodStart: (subscription as any).current_period_start,
-                currentPeriodEnd: (subscription as any).current_period_end,
-              });
-              if (
-                cancelAt &&
-                (!subscription.cancel_at || Math.abs((subscription.cancel_at || 0) - cancelAt) > 60)
-              ) {
-                await stripe.subscriptions.update(subscription.id, { cancel_at: cancelAt });
-                console.log(
-                  `[WEBHOOK] Abonnement ${subscription.id} cancel_at=${cancelAt} (${paidCount}/${total}).`,
-                );
-              }
-            }
+          const stop = await enforceInstallmentStop(stripe as any, subscriptionId);
+          if (stop.action !== 'none') {
+            console.log(`[WEBHOOK] Abonnement ${subscriptionId} : ${stop.action} (${stop.paidCount}/${stop.total}).`);
           }
         } catch (subErr) {
           console.error('[WEBHOOK sub cancel error]', subErr);

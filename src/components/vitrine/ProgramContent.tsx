@@ -922,7 +922,7 @@ export function ProgramContent() {
                   <div className="flex flex-col gap-2 sm:gap-3 mt-auto pt-2 sm:pt-3 border-t border-gray-50">
                     <div className="flex items-end justify-between mb-1">
                       <div>
-                        {program.originalPrice && (
+                        {program.originalPrice && !(program.id === "pack_accompagnement" && isPackOfferActive()) && (
                           <div className="text-[10px] sm:text-sm font-bold text-gray-400 line-through mb-0.5 sm:mb-1">
                             Valeur : {program.originalPrice}
                           </div>
@@ -933,7 +933,7 @@ export function ProgramContent() {
                             return (
                               <>
                                 <div className="flex items-center gap-1.5 sm:gap-2 mb-0.5 sm:mb-1">
-                                  <s className="text-xs sm:text-base font-bold text-red-500 decoration-red-500 decoration-2">{program.price}</s>
+                                  <s className="text-xs sm:text-base font-bold text-red-500 decoration-red-500 decoration-2">{program.originalPrice || program.price}</s>
                                 </div>
                                 <div className="text-lg sm:text-3xl font-black text-emerald-600 tracking-tight leading-none">OFFERT</div>
                                 <div className="text-[9px] sm:text-[11px] font-bold text-gray-500 mt-1">Jusqu’au 31 décembre 2026</div>

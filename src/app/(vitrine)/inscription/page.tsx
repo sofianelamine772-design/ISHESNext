@@ -329,6 +329,11 @@ function InscriptionForm() {
   });
   const planOffer = () => applyDistancielOffer(getCatalogPriceOfPlan(planId), planOfferFormation());
   const packOfferedWithPlan = () => isPackOfferedWith(planOfferFormation());
+  // Tarif barré affiché : pour le pack offert, sa valeur annoncée (399 €), pas son prix de vente (49 €).
+  const planStruckPrice = () =>
+    planOffer().current === 0 && (planId || "").toLowerCase().replace(/-/g, "_") === DISTANCIEL_OFFER.packSlug
+      ? DISTANCIEL_OFFER.packValueEuros
+      : planOffer().original;
 
   // Pack Accompagnement offert : ajouté d'office au panier d'une formation à distance
   // (l'élève peut le retirer). Facturé 0 € par /api/checkout.
@@ -1464,7 +1469,7 @@ function InscriptionForm() {
                     <span className="text-xs font-bold uppercase tracking-[0.14em] text-gray-500 sm:hidden">Tarif</span>
                     {planOffer().discount > 0 ? (
                       <p className="text-lg font-black text-ishes-blue flex items-center gap-2 sm:flex-col sm:items-end sm:gap-0">
-                        <s className="text-sm font-bold text-red-500 decoration-red-500 decoration-2">{planOffer().original} €</s>
+                        <s className="text-sm font-bold text-red-500 decoration-red-500 decoration-2">{planStruckPrice()} €</s>
                         <span className={planOffer().current === 0 ? "text-emerald-600" : ""}>{planOffer().current === 0 ? "Offert" : `${planOffer().current} €`}</span>
                       </p>
                     ) : (
@@ -1555,7 +1560,8 @@ function InscriptionForm() {
                           <p className="text-xs text-[#667085] font-medium mt-0.5 leading-relaxed">{course.detail}</p>
                         </div>
                         <div className="flex items-center justify-between gap-3 sm:shrink-0">
-                          <p className="text-sm font-bold text-[#101828]">
+                          <p className={`text-sm font-bold ${addOnPriceLabel(course) === "Offert" ? "text-emerald-600" : "text-[#101828]"}`}>
+                            {addOnPriceLabel(course) === "Offert" && <s className="mr-1.5 text-xs text-red-500 decoration-red-500">{DISTANCIEL_OFFER.packValueEuros} €</s>}
                             {addOnPriceLabel(course)}
                             {course.price != null && course.price > 0 && quoteAddOn(course.id) !== course.price && namedChildren.length > 1 && (
                               <span className="block text-[10px] font-semibold text-gray-500 normal-case">pour {namedChildren.length} enfants</span>
@@ -1596,7 +1602,7 @@ function InscriptionForm() {
                               <p className="text-xs text-[#667085] font-medium mt-0.5 leading-relaxed">{course.detail}</p>
                             </div>
                             <div className="flex items-center justify-between gap-3 sm:shrink-0">
-                              <span className={`text-sm font-bold ${priceLabel === "Offert" ? "text-emerald-600" : "text-ishes-blue"}`}>{priceLabel.startsWith("Sur") || priceLabel === "Gratuit" || priceLabel === "Offert" ? priceLabel : `+${priceLabel}`}</span>
+                              <span className={`text-sm font-bold ${priceLabel === "Offert" ? "text-emerald-600" : "text-ishes-blue"}`}>{priceLabel === "Offert" && <s className="mr-1.5 text-xs text-red-500 decoration-red-500">{DISTANCIEL_OFFER.packValueEuros} €</s>}{priceLabel.startsWith("Sur") || priceLabel === "Gratuit" || priceLabel === "Offert" ? priceLabel : `+${priceLabel}`}</span>
                               <button type="button" onClick={() => setAdditionalCourses((prev) => prev.filter((c) => c !== id))} className="text-gray-400 hover:text-red-600 transition-colors p-1" aria-label={`Retirer ${course.title}`}>
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -1654,8 +1660,8 @@ function InscriptionForm() {
                       {planOffer().discount > 0 && (
                         <s className="block text-xs font-bold text-red-500 decoration-red-500 decoration-2">
                           {(registrationType === "child"
-                            ? planOffer().original * Math.max(namedChildren.length, 1)
-                            : planOffer().original
+                            ? planStruckPrice() * Math.max(namedChildren.length, 1)
+                            : planStruckPrice()
                           ).toLocaleString("fr-FR")} €
                         </s>
                       )}
@@ -1689,7 +1695,7 @@ function InscriptionForm() {
                           <span className="block text-sm font-bold text-[#101828] leading-snug break-words">{course.title}</span>
                           <span className="mt-0.5 block text-[11px] font-black uppercase tracking-[0.12em] text-[#6e5730]">{course.audience}</span>
                         </span>
-                        <span className={`text-sm font-bold shrink-0 ${addOnPriceLabel(course) === "Offert" ? "text-emerald-600" : "text-[#101828]"}`}>{addOnPriceLabel(course)}</span>
+                        <span className={`text-sm font-bold shrink-0 ${addOnPriceLabel(course) === "Offert" ? "text-emerald-600" : "text-[#101828]"}`}>{addOnPriceLabel(course) === "Offert" && <s className="mr-1.5 text-xs text-red-500 decoration-red-500">{DISTANCIEL_OFFER.packValueEuros} €</s>}{addOnPriceLabel(course)}</span>
                       </li>
                     );
                   })}

@@ -50,6 +50,15 @@ async function postCheckout(body: Record<string, unknown>) {
   );
 }
 
+
+// Date figée hors fermeture des inscriptions présentiel (30 nov → 30 avril).
+beforeAll(() => {
+  jest.useFakeTimers({ now: new Date('2026-11-25T12:00:00Z'), doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval', 'clearImmediate', 'nextTick', 'queueMicrotask'] });
+});
+afterAll(() => {
+  jest.useRealTimers();
+});
+
 describe('Double Stripe — nouveaux checkouts', () => {
   beforeEach(() => {
     fromMock.mockReset();

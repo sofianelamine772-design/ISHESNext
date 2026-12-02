@@ -51,6 +51,15 @@ async function postCheckout(body: Record<string, unknown>) {
 const OFFER_ENDS_AT_INITIAL = DISTANCIEL_OFFER.endsAt;
 const PACK_ENDS_AT_INITIAL = DISTANCIEL_OFFER.packEndsAt;
 
+
+// Date figée hors fermeture des inscriptions présentiel (30 nov → 30 avril).
+beforeAll(() => {
+  jest.useFakeTimers({ now: new Date('2026-11-25T12:00:00Z'), doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval', 'clearImmediate', 'nextTick', 'queueMicrotask'] });
+});
+afterAll(() => {
+  jest.useRealTimers();
+});
+
 describe('Checkout API', () => {
   beforeEach(() => {
     jest.clearAllMocks();

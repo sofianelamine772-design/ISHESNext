@@ -55,6 +55,7 @@ export async function GET(request: Request) {
       skipped: report.skipped.length,
       errors: report.errors.length,
       touchedStudents: report.touchedStudents.length,
+      cancelledSubscriptions: report.cancelledSubscriptions,
       paidStatusErrors,
     });
   } catch (err) {

@@ -200,12 +200,33 @@ export type StripeSyncReport = {
   skipped: { invoiceId: string; account: StripeAccountId; reason: string }[];
   errors: { invoiceId: string; account: StripeAccountId; message: string }[];
   touchedStudents: string[];
+  /** Abonnements arrêtés car toutes leurs échéances étaient déjà payées. */
+  cancelledSubscriptions: { subscriptionId: string; account: StripeAccountId; paid: number; total: number }[];
 };
+
+/**
+ * Facture annulée (void) côté Stripe : la ligne « échoué » éventuelle n'a plus
+ * lieu d'être (le prélèvement n'était pas dû). On ne touche jamais un succès.
+ */
+export async function removeVoidedInvoicePayment(
+  invoiceId: string,
+): Promise<{ etudiantId: string } | null> {
+  const { data: rows } = await supabaseAdmin
+    .from('paiements')
+    .select('id, etudiant_id, status')
+    .eq('stripe_session_id', invoiceId);
+  const failed = (rows || []).filter((r: any) => r.status !== 'succeeded');
+  if (failed.length === 0) return null;
+  for (const r of failed) {
+    await supabaseAdmin.from('paiements').delete().eq('id', r.id);
+  }
+  return { etudiantId: failed[0].etudiant_id };
+}
 
 /** Relit les factures Stripe récentes (tous comptes) et comble les paiements manquants en base. */
 export async function syncStripeInvoices(days = 60): Promise<StripeSyncReport> {
   const report: StripeSyncReport = {
-    scanned: 0, inserted: 0, updated: 0, skipped: [], errors: [], touchedStudents: [],
+    scanned: 0, inserted: 0, updated: 0, skipped: [], errors: [], touchedStudents: [], cancelledSubscriptions: [],
   };
   const touched = new Set<string>();
   const accounts: StripeAccountId[] = isPresentielStripeConfigured()
@@ -213,10 +234,43 @@ export async function syncStripeInvoices(days = 60): Promise<StripeSyncReport> {
     : ['distanciel'];
   const since = Math.floor(Date.now() / 1000) - days * 86400;
 
+  const { enforceInstallmentStop } = await import('@/lib/stripe-subscription-stop');
+
   for (const account of accounts) {
     const stripe = getStripeClient(account, { legacyApi: true });
+    // Un seul contrôle « N mensualités » par abonnement et par passage.
+    const stopChecked = new Map<string, Awaited<ReturnType<typeof enforceInstallmentStop>> | null>();
+    const checkStop = async (subscriptionId: string) => {
+      if (!stopChecked.has(subscriptionId)) {
+        try {
+          stopChecked.set(subscriptionId, await enforceInstallmentStop(stripe as any, subscriptionId));
+        } catch (err: any) {
+          stopChecked.set(subscriptionId, null);
+          report.errors.push({ invoiceId: subscriptionId, account, message: `arrêt abonnement : ${err?.message || err}` });
+        }
+      }
+      return stopChecked.get(subscriptionId);
+    };
+
     for await (const invoice of stripe.invoices.list({ created: { gte: since }, limit: 100 })) {
       report.scanned++;
+      const rawSub = (invoice as any).subscription;
+      const subscriptionId = typeof rawSub === 'string' ? rawSub : rawSub?.id || null;
+      if (subscriptionId) {
+        const stop = await checkStop(subscriptionId);
+        if (stop?.action === 'cancelled' && stop.voidedInvoiceIds.includes(invoice.id!)) {
+          // Prélèvement au-delà des N mensualités : annulé, pas une dette.
+          const removed = await removeVoidedInvoicePayment(invoice.id!);
+          if (removed) touched.add(removed.etudiantId);
+          report.skipped.push({ invoiceId: invoice.id!, account, reason: 'facture annulée : abonnement déjà soldé' });
+          continue;
+        }
+      }
+      if (invoice.status === 'void' && invoice.id) {
+        const removed = await removeVoidedInvoicePayment(invoice.id);
+        if (removed) touched.add(removed.etudiantId);
+        continue;
+      }
       const status = invoiceRecordStatus(invoice);
       if (!status || !shouldRecordSubscriptionInvoice(invoice).ok) continue;
       try {
@@ -230,6 +284,33 @@ export async function syncStripeInvoices(days = 60): Promise<StripeSyncReport> {
         }
       } catch (err: any) {
         report.errors.push({ invoiceId: invoice.id!, account, message: err?.message || String(err) });
+      }
+    }
+  }
+
+  // Filet indépendant des factures : tous les abonnements encore vivants
+  // (même sans facture récente) sont contrôlés contre leur nombre d'échéances.
+  for (const account of accounts) {
+    const stripe = getStripeClient(account, { legacyApi: true });
+    for (const status of ['active', 'past_due', 'unpaid', 'trialing'] as const) {
+      try {
+        for await (const sub of stripe.subscriptions.list({ status, limit: 100 })) {
+          if (!sub.metadata?.installments_total) continue;
+          try {
+            const stop = await enforceInstallmentStop(stripe as any, sub.id);
+            if (stop.action === 'cancelled') {
+              report.cancelledSubscriptions.push({ subscriptionId: sub.id, account, paid: stop.paidCount, total: stop.total || 0 });
+              for (const invoiceId of stop.voidedInvoiceIds) {
+                const removed = await removeVoidedInvoicePayment(invoiceId);
+                if (removed) touched.add(removed.etudiantId);
+              }
+            }
+          } catch (err: any) {
+            report.errors.push({ invoiceId: sub.id, account, message: `arrêt abonnement : ${err?.message || err}` });
+          }
+        }
+      } catch (err: any) {
+        report.errors.push({ invoiceId: `subscriptions:${status}`, account, message: err?.message || String(err) });
       }
     }
   }

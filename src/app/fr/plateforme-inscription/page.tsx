@@ -11,6 +11,7 @@ import { PRESENTIEL_CLASSES, FEMME_DEBUTANTE_CLASS_ID, FEMME_INTERMEDIAIRE_CLASS
 import { PROGRAMS_DATA } from "@/lib/programs-data";
 import { getFamilyCheckoutTotal, getNamedChildren, getSiblingDiscount } from "@/lib/pricing";
 import { DISTANCIEL_OFFER, applyDistancielOffer } from "@/lib/distanciel-offer";
+import { isPresentielRegistrationClosed } from "@/lib/presentiel-registration-window";
 import { areClassesAllFull, isClassFull, type SlotStatusRow } from "@/lib/class-availability";
 import { PresentielChoicePicker, PresentielHorairePicker } from "@/components/vitrine/PresentielHorairePicker";
 import { cn } from "@/lib/utils";
@@ -607,20 +608,8 @@ function InscriptionForm() {
   const levelLabel = selectedClass ? selectedClass.niveau : getLevelLabel(level);
   const planName = (levelLabel ? levelLabel : getPlanName(planId)) + (slot ? ` (${slot.charAt(0).toUpperCase() + slot.slice(1)})` : "");
 
-  // --- LOGIQUE DE FERMETURE DES INSCRIPTIONS PRÉSENTIELLES ---
-  const today = new Date();
-  const currentMonth = today.getMonth(); // 0 = Janvier, 11 = Décembre
-  const currentDay = today.getDate();
-
-  let isPresentielBlocked = false;
-  // Fermé du 30 Novembre au 30 Avril
-  if (currentMonth === 11 || currentMonth === 0 || currentMonth === 1 || currentMonth === 2) {
-    isPresentielBlocked = true; // Dec, Jan, Feb, Mar
-  } else if (currentMonth === 10 && currentDay >= 30) {
-    isPresentielBlocked = true; // A partir du 30 Novembre
-  } else if (currentMonth === 3 && currentDay < 30) {
-    isPresentielBlocked = true; // Jusqu'au 29 Avril
-  }
+  // --- FERMETURE DES INSCRIPTIONS PRÉSENTIELLES (1er janvier → 30 avril) ---
+  const isPresentielBlocked = isPresentielRegistrationClosed();
 
   const isPlanPresentiel = planId?.toLowerCase().includes('presentiel') || audienceParam?.toLowerCase().includes('presentiel');
 
@@ -1434,7 +1423,7 @@ function InscriptionForm() {
                   <div className="flex justify-between items-center mb-4 text-sm font-bold text-red-600">
                     <span>{DISTANCIEL_OFFER.label} · à distance</span>
                     <span>
-                      <s className="text-gray-400 mr-2">{planOffer().original} €</s>
+                      <s className="text-gray-400 mr-2">{planOffer().current === 0 && (planId || "").toLowerCase().replace(/-/g, "_") === DISTANCIEL_OFFER.packSlug ? DISTANCIEL_OFFER.packValueEuros : planOffer().original} €</s>
                       −{planOffer().discount} € déjà déduits
                     </span>
                   </div>
