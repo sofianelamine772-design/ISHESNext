@@ -63,28 +63,6 @@ export function PackAccompagnementContent() {
               ></iframe>
             </div>
 
-            {/* Floating Price Badge */}
-            <div className="absolute -bottom-12 -left-12 hidden md:flex flex-col items-center justify-center w-48 h-48 bg-ishes-dark rounded-full border border-white/10 shadow-2xl z-20 text-center p-4 hover:scale-105 transition-transform duration-500">
-              <div className="text-[9px] font-black uppercase tracking-widest text-ishes-gold mb-1">UNE VALEUR RÉELLE DE</div>
-              <div className="text-2xl font-black text-white mb-1 relative">
-                <span className="line-through text-white/50">399 €</span>
-              </div>
-              {isPackOfferActive() ? (
-                <>
-                  <div className="text-4xl font-black text-ishes-gold mb-1">OFFERT</div>
-                  <div className="text-[9px] font-black uppercase tracking-widest text-white/70 mb-2">JUSQU’AU 31 DÉC. 2026</div>
-                </>
-              ) : (
-                <>
-                  <div className="text-[9px] font-black uppercase tracking-widest text-white mb-1">POUR SEULEMENT</div>
-                  <div className="text-4xl font-black text-ishes-gold mb-1">49 €</div>
-                  <div className="text-[9px] font-black uppercase tracking-widest text-white/70 mb-2">POUR 1 AN</div>
-                </>
-              )}
-              <div className="w-8 h-8 rounded-full border border-ishes-gold/30 flex items-center justify-center text-ishes-gold">
-                <Gift className="w-4 h-4" />
-              </div>
-            </div>
           </div>
         </div>
       </section>
