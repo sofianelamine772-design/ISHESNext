@@ -12,9 +12,9 @@ import {
 
 const PACK_ACCOMPAGNEMENT_FAQS = [
   {
-    question: "Que comprend exactement le Pack Accompagnement ISHES à 49 € par an ?",
+    question: "Que comprend exactement le Pack Accompagnement ISHES ?",
     answer:
-      "Le Pack Accompagnement de l’Institut ISHES comprend quatre éléments : une communauté privée active toute l’année (groupe WhatsApp avec rappels, motivation, préparation du Ramadan et échanges entre étudiants et parents), le module exclusif Les Fondamentaux de la Spiritualité, des lives mensuels privés avec les fondateurs, et un espace de questions et d’accompagnement. L’ensemble est proposé 49 € pour un an, pour une valeur annoncée de plus de 399 €.",
+      "Le Pack Accompagnement de l’Institut ISHES comprend quatre éléments : une communauté privée active toute l’année (groupe WhatsApp avec rappels, motivation, préparation du Ramadan et échanges entre étudiants et parents), le module exclusif Les Fondamentaux de la Spiritualité, des lives mensuels privés avec les fondateurs, et un espace de questions et d’accompagnement. L’ensemble est offert à tous jusqu’au 31 décembre 2026 (puis 49 € pour un an), pour une valeur annoncée de plus de 399 €.",
   },
   {
     question: "Quelle différence entre suivre un cours seul et rejoindre le Pack Accompagnement ?",
@@ -42,9 +42,9 @@ const PACK_ACCOMPAGNEMENT_FAQS = [
       "Le Pack Accompagnement est conçu comme le complément d’un cursus : il est proposé au moment de l’inscription à une formation annuelle de l’Institut ISHES, en présentiel à Toulouse ou à distance. Le parcours est le suivant : vous choisissez une formation, vous vous inscrivez, et le Pack vous est proposé pour accompagner cette année d’étude avec la communauté, les lives et le module de spiritualité.",
   },
   {
-    question: "Pourquoi le Pack Accompagnement affiche-t-il une valeur de 399 € pour 49 € ?",
+    question: "Pourquoi le Pack Accompagnement affiche-t-il une valeur de 399 € ?",
     answer:
-      "La valeur de 399 € correspond à ce que représentent, pris séparément, les éléments du Pack : un module de spiritualité en quatre séances, des lives mensuels privés avec les fondateurs, une communauté animée toute l’année et un accompagnement aux questions. L’Institut ISHES le propose à 49 € par an comme un engagement symbolique : l’objectif n’est pas de vendre un produit, mais que chaque élève progresse durablement sans rester isolé.",
+      "La valeur de 399 € correspond à ce que représentent, pris séparément, les éléments du Pack : un module de spiritualité en quatre séances, des lives mensuels privés avec les fondateurs, une communauté animée toute l’année et un accompagnement aux questions. L’Institut ISHES l’offre à tous jusqu’au 31 décembre 2026 (puis 49 € par an, un engagement symbolique) : l’objectif n’est pas de vendre un produit, mais que chaque élève progresse durablement sans rester isolé.",
   },
   {
     question: "Le Pack Accompagnement est-il utile pour un parent qui inscrit son enfant ?",
@@ -54,7 +54,7 @@ const PACK_ACCOMPAGNEMENT_FAQS = [
   {
     question: "Combien de temps dure l’accès au Pack Accompagnement ?",
     answer:
-      "L’accès au Pack Accompagnement dure un an, au tarif de 49 € par an. Pendant cette année, vous profitez en continu de la communauté privée, des lives mensuels avec les fondateurs, du module Les Fondamentaux de la Spiritualité et de l’accompagnement aux questions. La durée est alignée sur celle d’une formation annuelle de l’Institut ISHES, pour un soutien constant du début à la fin du cursus.",
+      "L’accès au Pack Accompagnement dure un an, offert à tous jusqu’au 31 décembre 2026 (49 € par an ensuite). Pendant cette année, vous profitez en continu de la communauté privée, des lives mensuels avec les fondateurs, du module Les Fondamentaux de la Spiritualité et de l’accompagnement aux questions. La durée est alignée sur celle d’une formation annuelle de l’Institut ISHES, pour un soutien constant du début à la fin du cursus.",
   },
   {
     question: "En quoi le Pack fait-il d’ISHES un institut de sciences religieuses en ligne plutôt qu’une plateforme de vidéos ?",
@@ -124,7 +124,7 @@ export default function PackAccompagnementPage() {
             },
             {
               name: "Activer le Pack Accompagnement",
-              text: "49 €/an : groupe privé, lives, module de spiritualité, questions aux fondateurs.",
+              text: "Offert jusqu’au 31 décembre 2026 : groupe privé, lives, module de spiritualité, questions aux fondateurs.",
             },
             {
               name: "Cheminer toute l'année",
@@ -167,7 +167,7 @@ export default function PackAccompagnementPage() {
               Le Pack Accompagnement : ce qui fait d&apos;ISHES un institut, pas un replay
             </h3>
             <p>
-              Une heure de cours par semaine ne suffit pas. Le Pack (49 €/an) donne une communauté privée,
+              Une heure de cours par semaine ne suffit pas. Le Pack (offert jusqu’au 31 décembre 2026) donne une communauté privée,
               des lives avec les fondateurs, un module de spiritualité et des rappels. C&apos;est le cadre pour{" "}
               <strong>apprendre l&apos;islam en ligne</strong> sans rester isolé — y compris pour les parents qui
               inscrivent un enfant.

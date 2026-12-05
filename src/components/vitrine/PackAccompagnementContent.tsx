@@ -4,6 +4,7 @@ import { Users, Heart, MessageCircle, BookOpen, Gift, CheckCircle2, Wifi, FileCh
 import Image from "next/image";
 import Link from "next/link";
 import { ArabicBackground } from "@/components/ArabicBackground";
+import { DISTANCIEL_OFFER, isPackOfferActive } from "@/lib/distanciel-offer";
 
 export function PackAccompagnementContent() {
   return (
@@ -68,9 +69,18 @@ export function PackAccompagnementContent() {
               <div className="text-2xl font-black text-white mb-1 relative">
                 <span className="line-through text-white/50">399 €</span>
               </div>
-              <div className="text-[9px] font-black uppercase tracking-widest text-white mb-1">POUR SEULEMENT</div>
-              <div className="text-4xl font-black text-ishes-gold mb-1">49 €</div>
-              <div className="text-[9px] font-black uppercase tracking-widest text-white/70 mb-2">POUR 1 AN</div>
+              {isPackOfferActive() ? (
+                <>
+                  <div className="text-4xl font-black text-ishes-gold mb-1">OFFERT</div>
+                  <div className="text-[9px] font-black uppercase tracking-widest text-white/70 mb-2">JUSQU’AU 31 DÉC. 2026</div>
+                </>
+              ) : (
+                <>
+                  <div className="text-[9px] font-black uppercase tracking-widest text-white mb-1">POUR SEULEMENT</div>
+                  <div className="text-4xl font-black text-ishes-gold mb-1">49 €</div>
+                  <div className="text-[9px] font-black uppercase tracking-widest text-white/70 mb-2">POUR 1 AN</div>
+                </>
+              )}
               <div className="w-8 h-8 rounded-full border border-ishes-gold/30 flex items-center justify-center text-ishes-gold">
                 <Gift className="w-4 h-4" />
               </div>
@@ -257,12 +267,24 @@ export function PackAccompagnementContent() {
             
             <div className="bg-ishes-dark p-10 md:p-16 flex-1 flex flex-col justify-center relative overflow-hidden">
               <div className="text-white/60 text-xs font-black uppercase tracking-widest mb-4">PACK ACCOMPAGNEMENT</div>
-              <div className="text-5xl font-black text-ishes-gold mb-4">49 € <span className="text-2xl text-white/50">/ AN</span></div>
-              <p className="text-sm text-white/80 font-medium leading-relaxed mb-10 max-w-sm">
-                Un engagement symbolique pour un accompagnement exceptionnel.
-              </p>
-              <Link href="/program" className="bg-ishes-gold hover:brightness-95 text-white px-8 py-4 rounded-full text-sm font-black uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 max-w-fit shadow-lg shadow-ishes-gold/20 hover:scale-105">
-                JE DÉCOUVRE LES FORMATIONS
+              {isPackOfferActive() ? (
+                <>
+                  <div className="text-2xl font-black text-white/50 line-through mb-1">{DISTANCIEL_OFFER.packValueEuros} €</div>
+                  <div className="text-5xl font-black text-ishes-gold mb-4">OFFERT</div>
+                  <p className="text-sm text-white/80 font-medium leading-relaxed mb-10 max-w-sm">
+                    {DISTANCIEL_OFFER.packEndsLabel}. Inscription gratuite, sans code promo.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="text-5xl font-black text-ishes-gold mb-4">49 € <span className="text-2xl text-white/50">/ AN</span></div>
+                  <p className="text-sm text-white/80 font-medium leading-relaxed mb-10 max-w-sm">
+                    Un engagement symbolique pour un accompagnement exceptionnel.
+                  </p>
+                </>
+              )}
+              <Link href={isPackOfferActive() ? "/inscription?plan=pack_accompagnement&audience=adulte" : "/program"} className="bg-ishes-gold hover:brightness-95 text-white px-8 py-4 rounded-full text-sm font-black uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 max-w-fit shadow-lg shadow-ishes-gold/20 hover:scale-105">
+                {isPackOfferActive() ? "JE PROFITE DE L’OFFRE" : "JE DÉCOUVRE LES FORMATIONS"}
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
               </Link>
               

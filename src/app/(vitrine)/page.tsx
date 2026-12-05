@@ -6,6 +6,7 @@ import { HeroSection } from "@/components/vitrine/HeroSection";
 import { StatsSection } from "@/components/vitrine/StatsSection";
 import { SocialSection } from "@/components/vitrine/SocialSection";
 import { ArabicBackground } from "@/components/ArabicBackground";
+import { isPackOfferActive } from "@/lib/distanciel-offer";
 import { DynamicTestimonials } from "@/components/vitrine/DynamicTestimonials";
 import { InstitutVideo } from "@/components/vitrine/InstitutVideo";
 import { NewHomeSections } from "@/components/vitrine/NewHomeSections";
@@ -91,7 +92,7 @@ const HOME_FAQS = [
   {
     question: "Peut-on ajouter le Pack Accompagnement à n’importe quelle formation ISHES ?",
     answer:
-      "Oui. Le Pack Accompagnement est proposé pour tout achat d’une formation de l’Institut ISHES, au tarif de 49 € (valeur annoncée de 399 €). Il donne accès à la communauté privée, aux lives exclusifs et à un suivi spirituel personnalisé, afin de ne pas cheminer seul. Les détails complets sont présentés sur la page dédiée au Pack Accompagnement.",
+      "Oui. Le Pack Accompagnement (valeur annoncée de 399 €) est offert à tous jusqu’au 31 décembre 2026, avec ou sans formation ; il est ensuite proposé à 49 € par an avec une formation. Il donne accès à la communauté privée, aux lives exclusifs et à un suivi spirituel personnalisé, afin de ne pas cheminer seul. Les détails complets sont présentés sur la page dédiée au Pack Accompagnement.",
   },
   {
     question: "Les cours de l’Institut ISHES sont-ils pour les adultes ou pour les enfants ?",
@@ -305,7 +306,11 @@ export default function Home() {
 
           <div className="bg-[#f9f5f0]/80 border border-ishes-gold/20 rounded-3xl p-6 md:p-8 max-w-3xl mx-auto mb-10 shadow-sm backdrop-blur-sm">
             <p className="text-ishes-dark font-black text-lg md:text-xl mb-3">
-              🎉 <span className="text-ishes-blue">POUR SEULEMENT 49€</span> (Valeur de 399€) pour tout achat d'une de nos formations !
+              {isPackOfferActive() ? (
+                <>🎁 <span className="text-ishes-blue">OFFERT</span> (valeur 399 €) jusqu’au 31 décembre 2026, avec ou sans formation !</>
+              ) : (
+                <>🎉 <span className="text-ishes-blue">POUR SEULEMENT 49€</span> (Valeur de 399€) pour tout achat d&apos;une de nos formations !</>
+              )}
             </p>
             <p className="text-gray-500 font-medium text-[15px] md:text-[16px] leading-relaxed">
               Ne cheminez plus seul vers ALLAH. En rejoignant ISHES, vous débloquez immédiatement un accès à notre communauté privée, nos lives exclusifs et notre suivi spirituel personnalisé.

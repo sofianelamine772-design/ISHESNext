@@ -35,6 +35,10 @@ export const metadata: Metadata = {
     "cours islam à distance",
   ],
   manifest: "/manifest.json",
+  // Google Search Console (balise fournie par l'institut, propriété ishes.fr)
+  verification: {
+    google: "r-HeaVqjJnMAO58MGqPp5iOElrGmPfNRhJFI0P6lOVo",
+  },
   icons: {
     icon: "/icon.png",
     apple: "/icon.png",

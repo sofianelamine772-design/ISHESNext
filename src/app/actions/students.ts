@@ -2304,8 +2304,17 @@ export async function deletePaymentAction(paymentId: string, studentId: string) 
     const adminId = authResult.userId;
     if (!adminId) return { success: false, error: "Non autorisé." };
 
-    const { data: adminUser } = await supabaseAdmin.from('etudiants').select('role').eq('clerk_user_id', adminId).maybeSingle();
-    if (!adminUser || adminUser.role !== 'admin') return { success: false, error: "Non autorisé." };
+    // Même règle d'accès que le reste de l'admin (e-mail administrateur),
+    // ou rôle « admin » en base. Avant, seul le rôle en base était accepté :
+    // la secrétaire ne pouvait donc pas supprimer une saisie erronée.
+    const user = await currentUser();
+    const email = user?.primaryEmailAddress?.emailAddress || user?.emailAddresses?.[0]?.emailAddress || '';
+    let isAdmin = isAdminEmail(email);
+    if (!isAdmin) {
+      const { data: adminUser } = await supabaseAdmin.from('etudiants').select('role').eq('clerk_user_id', adminId).maybeSingle();
+      isAdmin = adminUser?.role === 'admin';
+    }
+    if (!isAdmin) return { success: false, error: "Non autorisé : seul un compte administrateur peut supprimer un paiement." };
 
     // Seuls les paiements manuels peuvent être supprimés pour des raisons de sécurité
     const { data: payment } = await supabaseAdmin.from('paiements').select('stripe_session_id').eq('id', paymentId).maybeSingle();

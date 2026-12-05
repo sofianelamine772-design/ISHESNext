@@ -1,7 +1,7 @@
 export const PACK_ACCOMPAGNEMENT_METADATA = {
   title: "Meilleurs instituts de science religieuse en ligne | Institut ISHES",
   description:
-    "Parmi les meilleurs instituts de science religieuse en ligne en français : ISHES (Toulouse et distance). Arabe, Tajwid, Fiqh mâlikite, sciences islamiques. Pack Accompagnement 49€/an, enseignants, lives et suivi.",
+    "Parmi les meilleurs instituts de science religieuse en ligne en français : ISHES (Toulouse et distance). Arabe, Tajwid, Fiqh mâlikite, sciences islamiques. Pack Accompagnement offert jusqu’au 31/12, lives et suivi.",
   keywords: [
     "meilleurs instituts de science religieuse en ligne",
     "meilleur institut de sciences religieuses en ligne",
