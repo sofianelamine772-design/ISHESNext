@@ -36,3 +36,25 @@ export function resolveScolariteAssignTarget(input: {
 
   return { mode: "insert" };
 }
+
+/**
+ * Montant dû après un changement de formation (« Modifier » dans l'admin).
+ * La remise déjà accordée sur l'ancienne inscription (code promo, fratrie,
+ * offre distanciel…) est conservée : nouveau tarif − (ancien tarif − ancien dû).
+ * Sans ancien tarif connu, on prend simplement le nouveau tarif.
+ */
+export function computeTransferExpectedAmount(input: {
+  oldExpected?: number | null;
+  oldCatalogPrice?: number | null;
+  newCatalogPrice?: number | null;
+}): number | undefined {
+  const next = Number(input.newCatalogPrice);
+  if (!Number.isFinite(next) || next <= 0) return undefined;
+  const oldCatalog = Number(input.oldCatalogPrice);
+  const oldExpected = Number(input.oldExpected);
+  const discount =
+    Number.isFinite(oldCatalog) && oldCatalog > 0 && Number.isFinite(oldExpected) && oldExpected >= 0
+      ? Math.max(0, oldCatalog - oldExpected)
+      : 0;
+  return Math.max(0, Math.round((next - discount) * 100) / 100);
+}

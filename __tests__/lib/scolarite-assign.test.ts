@@ -31,3 +31,21 @@ describe("resolveScolariteAssignTarget", () => {
     })).toEqual({ mode: "insert" });
   });
 });
+
+import { computeTransferExpectedAmount } from '@/lib/scolarite-assign';
+
+describe('computeTransferExpectedAmount (changement de formation)', () => {
+  it('garde la remise déjà accordée (code promo −100 € : 649→549, nouvelle formation à 399 → 299)', () => {
+    expect(computeTransferExpectedAmount({ oldExpected: 549, oldCatalogPrice: 649, newCatalogPrice: 399 })).toBe(299);
+  });
+  it('sans remise : nouveau tarif plein', () => {
+    expect(computeTransferExpectedAmount({ oldExpected: 399, oldCatalogPrice: 399, newCatalogPrice: 649 })).toBe(649);
+  });
+  it('ancien tarif inconnu : nouveau tarif', () => {
+    expect(computeTransferExpectedAmount({ oldExpected: null, oldCatalogPrice: null, newCatalogPrice: 349 })).toBe(349);
+  });
+  it('jamais négatif, et rien si le nouveau tarif est inconnu', () => {
+    expect(computeTransferExpectedAmount({ oldExpected: 0, oldCatalogPrice: 649, newCatalogPrice: 399 })).toBe(0);
+    expect(computeTransferExpectedAmount({ oldExpected: 549, oldCatalogPrice: 649, newCatalogPrice: 0 })).toBeUndefined();
+  });
+});

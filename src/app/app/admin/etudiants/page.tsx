@@ -1918,7 +1918,7 @@ function EtudiantsContent() {
                     <GraduationCap className="w-5 h-5" />
                   </div>
                   <h3 className="text-xl font-black text-ishes-blue tracking-tight">
-                    {scolariteInscriptionId ? "Changer cette classe" : "Ajouter une formation"}
+                    {scolariteInscriptionId ? "Modifier la formation" : "Ajouter une formation"}
                   </h3>
                 </div>
                 <button onClick={() => {
@@ -1933,11 +1933,11 @@ function EtudiantsContent() {
 
               <div className="space-y-4">
                 <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                  {scolariteInscriptionId ? "Remplacer par une autre classe" : "Sélectionner une classe"}
+                  {scolariteInscriptionId ? "Nouvelle classe (même formation ou autre formation)" : "Sélectionner une classe"}
                 </label>
                 {scolariteInscriptionId ? (
                   <p className="text-[11px] text-gray-500 font-medium -mt-2">
-                    La classe actuelle sera remplacée. Aucune formation supplémentaire ne sera créée.
+                    L&apos;inscription actuelle est remplacée (pas de doublon). Les classes de la formation actuelle sont en tête de liste.
                   </p>
                 ) : null}
 
@@ -1954,12 +1954,21 @@ function EtudiantsContent() {
                 </div>
 
                 <div className="space-y-2 max-h-[300px] overflow-y-auto custom-scrollbar pr-2">
+                  {classes.length === 0 && (
+                    <p className="text-xs text-gray-400 font-medium py-6 text-center">Chargement des classes…</p>
+                  )}
                   {classes
                     .filter(c =>
-                      (!scolariteFormationId || c.formationId === scolariteFormationId) &&
-                      ((c.name || '').toLowerCase().includes(classSearchQuery.toLowerCase()) ||
-                      (c.formationTitle || '').toLowerCase().includes(classSearchQuery.toLowerCase()))
+                      (c.name || '').toLowerCase().includes(classSearchQuery.toLowerCase()) ||
+                      (c.formationTitle || '').toLowerCase().includes(classSearchQuery.toLowerCase())
                     )
+                    // Modifier : classes de la formation actuelle d'abord, puis toutes les autres.
+                    .sort((a, b) => {
+                      if (!scolariteFormationId) return 0;
+                      const aCur = a.formationId === scolariteFormationId ? 0 : 1;
+                      const bCur = b.formationId === scolariteFormationId ? 0 : 1;
+                      return aCur - bCur;
+                    })
                     .map((c) => (
                       <button
                         key={c.id}
@@ -1968,7 +1977,12 @@ function EtudiantsContent() {
                       >
                         <div>
                           <div className={`text-xs font-black uppercase tracking-tight ${targetClassId === c.id ? 'text-ishes-blue' : 'text-ishes-dark'}`}>{c.name}</div>
-                          <div className="text-[10px] text-gray-400 font-medium">{c.formationTitle}</div>
+                          <div className="text-[10px] text-gray-400 font-medium">
+                            {c.formationTitle}
+                            {scolariteFormationId && c.formationId === scolariteFormationId && (
+                              <span className="ml-1.5 rounded bg-ishes-blue/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-ishes-blue">Formation actuelle</span>
+                            )}
+                          </div>
                           {c.schedule && <div className="text-[10px] text-ishes-gold font-bold mt-0.5">{c.schedule}</div>}
                         </div>
                         {targetClassId === c.id && <CheckCircle2 className="w-4 h-4 text-ishes-blue" />}
@@ -1999,7 +2013,9 @@ function EtudiantsContent() {
                     <p className="text-[10px] text-gray-400 font-medium">
                       {isFormationEnseignant
                         ? "Obligatoire pour les formations enseignant (tarif sur devis). Les acomptes se saisissent ensuite dans la fiche élève."
-                        : "Modifiez uniquement si vous souhaitez forcer un tarif différent (ex: erreur de saisie, remise exceptionnelle)."}
+                        : scolariteInscriptionId && scolariteFormationId && selectedClassObj.formationId !== scolariteFormationId
+                          ? "Changement de formation : laissé vide, le montant dû devient le tarif de la nouvelle formation moins la remise déjà accordée (code promo, fratrie, offre). Les paiements déjà faits sont conservés."
+                          : "Laissé vide, le montant dû actuel est conservé. Remplissez uniquement pour forcer un autre tarif (erreur de saisie, remise exceptionnelle)."}
                     </p>
                   </div>
                 );

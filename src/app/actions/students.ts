@@ -529,7 +529,7 @@ export async function assignStudentToClassAction(
     // 2. On cherche les inscriptions de l'élève pour cette année
     const { data: yearInscriptions, error: fetchError } = await supabaseAdmin
       .from('inscriptions')
-      .select('id, expected_amount, formation_id, status, created_at, classes (type)')
+      .select('id, expected_amount, formation_id, status, created_at, classes (type), formations (price)')
       .eq('etudiant_id', studentId)
       .eq('academic_year', academicYear)
       .order('created_at', { ascending: false });
@@ -563,7 +563,17 @@ export async function assignStudentToClassAction(
       };
       if (customExpectedAmount !== undefined && customExpectedAmount > 0) {
         updatePayload.expected_amount = customExpectedAmount;
-      } else if ((existing.expected_amount == null || isTransfer) && expectedAmount !== undefined) {
+      } else if (isTransfer && expectedAmount !== undefined) {
+        // Changement de formation : nouveau tarif, en gardant la remise déjà accordée
+        // (code promo, fratrie, offre) sur l'ancienne inscription.
+        const { computeTransferExpectedAmount } = await import('@/lib/scolarite-assign');
+        const oldCatalog = (unwrapRelation((existing as any).formations) as { price?: number } | null)?.price;
+        updatePayload.expected_amount = computeTransferExpectedAmount({
+          oldExpected: existing.expected_amount == null ? null : Number(existing.expected_amount),
+          oldCatalogPrice: oldCatalog == null ? null : Number(oldCatalog),
+          newCatalogPrice: expectedAmount,
+        }) ?? expectedAmount;
+      } else if (existing.expected_amount == null && expectedAmount !== undefined) {
         updatePayload.expected_amount = expectedAmount;
       }
       const { error } = await supabaseAdmin
@@ -637,7 +647,7 @@ export async function assignStudentToClassAction(
     return { success: true };
   } catch (err) {
     console.error("Assign Class Error:", err);
-    return { success: false, error: "Failed to assign student" };
+    return { success: false, error: "Impossible de modifier la formation. Réessayez ou contactez le support." };
   }
 }
 
