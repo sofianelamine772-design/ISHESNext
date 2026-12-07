@@ -9,7 +9,7 @@ export const metadata = buildPageMetadata({
   title: "Contact gratuit Institut ISHES — Toulouse & distance",
   description:
     "Demandez un entretien gratuit avec l'Institut ISHES. Questions sur les cours d'arabe, le Tajwid, les groupes enfants à Toulouse ou à distance : l'équipe vous oriente sans engagement.",
-  path: "/contact",
+  path: "/fr/contact",
   keywords: [
     "contact institut ishes",
     "entretien gratuit ishes",
@@ -24,7 +24,7 @@ const contactPageJsonLd = {
   "@context": "https://schema.org",
   "@type": "ContactPage",
   name: "Contact gratuit — Institut ISHES",
-  url: absoluteUrl("/contact"),
+  url: absoluteUrl("/fr/contact"),
   description:
     "Entretien d'orientation gratuit pour discuter de l'Institut ISHES, des formations et de l'inscription d'un adulte ou d'un enfant.",
   isAccessibleForFree: true,

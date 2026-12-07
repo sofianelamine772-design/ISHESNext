@@ -39,7 +39,7 @@ const INTENSIF_FAQS = [
   {
     question: "Qu'est-ce que le Tajwid intensif ISHES ?",
     answer:
-      "C'est un cours de Tajwid accéléré en ligne pour apprendre à lire le Coran avec les règles de récitation en 3 mois, soit 12 semaines. Deux séances par semaine, le mardi et le vendredi à 19h30, en direct sur Zoom, avec replays, corrections audio individuelles et le support Les Clés du Coran, volumes 1 et 2. Le diplôme de l'Institut ISHES est remis en fin de parcours validé.",
+      "C'est un cours de Tajwid accéléré en ligne pour apprendre à lire le Coran avec les règles de récitation en 3 mois, soit 12 semaines. Deux séances par semaine, le mardi et le vendredi à 20h, en direct sur Zoom, avec replays, corrections audio individuelles et le support Les Clés du Coran, volumes 1 et 2. Le diplôme de l'Institut ISHES est remis en fin de parcours validé.",
   },
   {
     question: "Le Tajwid intensif est-il trop rapide pour un débutant complet ?",
@@ -54,12 +54,12 @@ const INTENSIF_FAQS = [
   {
     question: "Quels sont les horaires du cours de Tajwid intensif ?",
     answer:
-      "À partir de janvier 2027, le mardi et le vendredi à 19h30, une heure par séance, en direct sur Zoom. Si tu rates un cours, le replay reste disponible pour réviser entre le mardi et le vendredi. Le cursus complet dure 3 mois.",
+      "À partir de janvier 2027, le mardi et le vendredi à 20h, une heure par séance, en direct sur Zoom. Si tu rates un cours, le replay reste disponible pour réviser entre le mardi et le vendredi. Le cursus complet dure 3 mois.",
   },
   {
     question: "Combien d'heures par semaine faut-il prévoir pour le Tajwid intensif ?",
     answer:
-      "Deux heures de cours en direct par semaine, le mardi et le vendredi soir, auxquelles s'ajoute un temps personnel de lecture et d'exercices avec Les Clés du Coran, puis l'envoi de tes audios à l'enseignant. Le format intensif demande de la régularité sur 12 semaines, mais il reste pensé pour des adultes qui travaillent : les séances ont lieu à 19h30 et les replays rattrapent une absence.",
+      "Deux heures de cours en direct par semaine, le mardi et le vendredi soir, auxquelles s'ajoute un temps personnel de lecture et d'exercices avec Les Clés du Coran, puis l'envoi de tes audios à l'enseignant. Le format intensif demande de la régularité sur 12 semaines, mais il reste pensé pour des adultes qui travaillent : les séances ont lieu à 20h et les replays rattrapent une absence.",
   },
   {
     question: "Le support Les Clés du Coran est-il inclus ?",
@@ -91,7 +91,7 @@ const INTENSIF_FAQS = [
 export const metadata = buildPageMetadata({
   title: "Tajwid Intensif en ligne : lire le Coran en 3 mois",
   description:
-    "Cours de Tajwid intensif en ligne : lire le Coran en 3 mois, même débutant. Mardi et vendredi 19h30, Zoom, replays, corrections audio, Clés du Coran.",
+    "Cours de Tajwid intensif en ligne : lire le Coran en 3 mois, même débutant. Mardi et vendredi 20h, Zoom, replays, corrections audio, Clés du Coran.",
   path: "/fr/cours-tajwid-intensif",
   keywords: [
     "tajwid intensif",
@@ -146,7 +146,7 @@ export default function CoursTajwidIntensifPage() {
         data={articleJsonLd({
           headline: "Tajwid intensif : apprendre à lire le Coran en 3 mois",
           description:
-            "Guide du cours de Tajwid intensif ISHES : alphabet, règles, Les Clés du Coran, corrections audio, mardi et vendredi à 19h30.",
+            "Guide du cours de Tajwid intensif ISHES : alphabet, règles, Les Clés du Coran, corrections audio, mardi et vendredi à 20h.",
           path: "/fr/cours-tajwid-intensif",
           image: "/images/quran-coffee.png",
           dateModified: "2026-10-10",
@@ -172,7 +172,7 @@ export default function CoursTajwidIntensifPage() {
             },
             {
               name: "Suivre le direct et envoyer ses audios",
-              text: "Mardi et vendredi à 19h30 sur Zoom, plus une correction audio individuelle.",
+              text: "Mardi et vendredi à 20h sur Zoom, plus une correction audio individuelle.",
             },
             {
               name: "Valider le diplôme",
@@ -237,7 +237,7 @@ export default function CoursTajwidIntensifPage() {
           <dl className="mt-12 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {[
               { icon: Hourglass, label: "Durée", value: "3 mois · 12 semaines" },
-              { icon: Clock, label: "Rythme", value: "Mardi et vendredi, 19h30" },
+              { icon: Clock, label: "Rythme", value: "Mardi et vendredi, 20h" },
               { icon: Monitor, label: "Format", value: "Zoom en direct + replays" },
               { icon: MessageCircle, label: "Corrections", value: "Audio individuelles" },
               { icon: Award, label: "Diplôme", value: "Diplôme ISHES" },
@@ -256,7 +256,7 @@ export default function CoursTajwidIntensifPage() {
       </section>
 
       <CourseCadenceNote>
-        Dès janvier 2027, deux cours par semaine, le mardi et le vendredi à 19h30, en direct sur
+        Dès janvier 2027, deux cours par semaine, le mardi et le vendredi à 20h, en direct sur
         Zoom. Si tu rates une séance, le replay est là. En 3 mois, avec Les Clés du Coran et les
         corrections audio, tu valides le diplôme ISHES.
       </CourseCadenceNote>
@@ -492,7 +492,7 @@ export default function CoursTajwidIntensifPage() {
           </h2>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {[
-              { icon: Monitor, label: "Cours en direct sur Zoom, mardi et vendredi 19h30" },
+              { icon: Monitor, label: "Cours en direct sur Zoom, mardi et vendredi 20h" },
               { icon: Play, label: "Replays de tous les cours" },
               { icon: BookOpen, label: "Les Clés du Coran, volumes 1 et 2" },
               { icon: MessageCircle, label: "Corrections audio individuelles" },
@@ -516,7 +516,7 @@ export default function CoursTajwidIntensifPage() {
           <dl className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
               ["Durée", "3 mois (12 semaines)"],
-              ["Rythme", "2 cours / semaine, mardi et vendredi 19h30"],
+              ["Rythme", "2 cours / semaine, mardi et vendredi 20h"],
               ["Format", "Zoom en direct + replays"],
               ["Début", "Janvier 2027"],
               ["Tarif", price],
@@ -595,7 +595,7 @@ export default function CoursTajwidIntensifPage() {
               suit la même méthode, à raison d&apos;une heure par semaine, sur deux années
               scolaires. Le <strong>Tajwid intensif</strong> tient le parcours en{" "}
               <strong>3 mois</strong>, avec <strong>deux cours par semaine</strong>, le mardi et le
-              vendredi à <strong>19h30</strong>, dès janvier 2027. Même diplôme, même support,
+              vendredi à <strong>20h</strong>, dès janvier 2027. Même diplôme, même support,
               rythme plus serré, et les corrections audio en plus. On le suit de partout : France,
               Belgique, Suisse, Maghreb, Canada.
             </p>
@@ -648,7 +648,7 @@ export default function CoursTajwidIntensifPage() {
               <ShieldCheck className="w-4 h-4 text-[#c8a063]" /> Les Clés du Coran
             </span>
             <span className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-[#c8a063]" /> Mardi et vendredi 19h30
+              <Calendar className="w-4 h-4 text-[#c8a063]" /> Mardi et vendredi 20h
             </span>
           </div>
         </div>

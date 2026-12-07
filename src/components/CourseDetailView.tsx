@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CheckCircle2, ArrowRight, Play, Star, ShieldCheck, Zap, Heart, Users, Calendar, BookOpen, Eye, X, CalendarDays, Search, Building2, MapPin } from "lucide-react";
+import { CheckCircle2, ArrowRight, Play, ShieldCheck, Zap, Heart, Users, Calendar, BookOpen, Eye, X, CalendarDays, Search, Building2, MapPin } from "lucide-react";
 import { PRESENTIEL_CLASSES, PresentielClass } from "@/lib/presentiel-data";
 import { getClassSlotStatus } from "@/lib/class-availability";
 import { ArabicBackground } from "@/components/ArabicBackground";
@@ -216,38 +216,19 @@ export function CourseDetailView({ course, id }: CourseDetailViewProps) {
             </div>
          </section>
 
-         {/* Social Proof Section */}
+         {/* Repères factuels (pas de chiffres non justifiés) */}
          <section className="py-12 bg-white">
-            <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-8 border-y border-gray-100 py-12">
-               <div className="flex items-center gap-6">
-                  <div className="flex -space-x-3">
-                     {[...Array(4)].map((_, i) => (
-                        <div key={i} className="w-12 h-12 rounded-full border-4 border-white bg-gray-200">
-                           <img src={`https://api.dicebear.com/7.x/notionists/svg?seed=${i + 10}&backgroundColor=e2e8f0`} className="rounded-full" />
-                        </div>
-                     ))}
+            <div className="max-w-7xl mx-auto px-6 flex flex-wrap items-center justify-center gap-x-12 gap-y-6 border-y border-gray-100 py-12">
+               {[
+                  ["+15 ans", "D’enseignement"],
+                  ["Diplômés", "Professeurs"],
+                  ["Suivi", "Pédagogique"],
+               ].map(([value, label]) => (
+                  <div key={label} className="text-center">
+                     <h4 className="text-2xl font-black">{value}</h4>
+                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">{label}</p>
                   </div>
-                  <div>
-                     <div className="flex text-amber-400 gap-0.5">
-                        {[...Array(5)].map((_, i) => <Star key={i} className="w-4 h-4 fill-current" />)}
-                     </div>
-                     <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-1">Rejoint par +500 élèves</p>
-                  </div>
-               </div>
-               <div className="flex gap-12">
-                  <div className="text-center">
-                     <h4 className="text-2xl font-black">98%</h4>
-                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Satisfaction</p>
-                  </div>
-                  <div className="text-center">
-                     <h4 className="text-2xl font-black">CECRL</h4>
-                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Norme Certifiée</p>
-                  </div>
-                  <div className="text-center">
-                     <h4 className="text-2xl font-black">Expert</h4>
-                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Professeurs</p>
-                  </div>
-               </div>
+               ))}
             </div>
          </section>
 

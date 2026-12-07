@@ -431,7 +431,7 @@ export default function CoursParticuliersPage() {
               {
                 href: "/fr/cours-tajwid-intensif",
                 title: "Tajwid intensif",
-                text: "3 mois, mardi et vendredi à 19h30, corrections audio, 649 €. Le même support, un calendrier serré.",
+                text: "3 mois, mardi et vendredi à 20h, corrections audio, 649 €. Le même support, un calendrier serré.",
               },
               {
                 href: "/fr/cours-memoriser-coran",

@@ -53,7 +53,7 @@ export const metadata = buildPageMetadata({
   title: "Boutique ISHES — Livres & supports pédagogiques",
   description:
     "Livres ISHES : La Chahada, Sîrah du Prophète, carnet d’invocations, planner Ramadan et Les Clés du Coran.",
-  path: "/boutique",
+  path: "/fr/boutique",
   keywords: [
     "clés du coran",
     "boutique islamique",

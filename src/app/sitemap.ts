@@ -11,7 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { route: '', priority: 1.0, changeFrequency: 'weekly' },
     { route: '/program', priority: 0.95, changeFrequency: 'weekly' },
     { route: '/institut', priority: 0.9, changeFrequency: 'monthly' },
-    { route: '/boutique', priority: 0.85, changeFrequency: 'weekly' },
+    { route: '/fr/boutique', priority: 0.85, changeFrequency: 'weekly' },
     { route: '/notre-histoire', priority: 0.7, changeFrequency: 'yearly' },
     { route: '/formation-enseignant', priority: 0.85, changeFrequency: 'monthly' },
     { route: '/pack-accompagnement', priority: 0.92, changeFrequency: 'weekly' },
@@ -57,8 +57,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   ];
 
   const serviceRoutes = [
-    '/contact',
-    '/inscription',
+    '/fr/contact',
     '/conseil-spiritualite',
     '/test-positionnement',
     '/fr/rendez-vous',

@@ -105,6 +105,11 @@ const COURSE_LINKS = [
     desc: "Actes d'adoration selon l'école de l'Imam Mâlik.",
   },
   {
+    href: "/fr/sciences-islamiques",
+    title: "Cursus Sciences Islamiques",
+    desc: "Fiqh, Aqîda, Sîrah et sciences du Coran : le socle en 8 mois.",
+  },
+  {
     href: "/fr/cours-memoriser-coran",
     title: "Mémorisation du Coran",
     desc: "Parcours de Hifz avec suivi pédagogique.",

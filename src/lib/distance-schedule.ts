@@ -78,7 +78,7 @@ export const DISTANCE_WEEKLY_SCHEDULE: DistanceScheduleDay[] = [
       },
       {
         id: "mar-tajwid-intensif",
-        time: "19h30 – 20h30",
+        time: "20h – 21h",
         title: "Tajwid intensif",
         teacher: "Riad",
         tone: "intensif",
@@ -170,7 +170,7 @@ export const DISTANCE_WEEKLY_SCHEDULE: DistanceScheduleDay[] = [
       },
       {
         id: "ven-tajwid-intensif",
-        time: "19h30 – 20h30",
+        time: "20h – 21h",
         title: "Tajwid intensif",
         teacher: "Riad",
         tone: "intensif",
