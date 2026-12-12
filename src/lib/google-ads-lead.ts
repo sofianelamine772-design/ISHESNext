@@ -1,48 +1,32 @@
-export const GOOGLE_ADS_ID = "AW-18510499480";
+import { readConsent } from "@/lib/cookie-consent";
+import { GOOGLE_ADS_CONVERSION_LABELS, GOOGLE_ADS_ID, gtag, sendAdsConversion } from "@/lib/google-tag";
+
+export { GOOGLE_ADS_ID };
 /** Libellé de la conversion « Envoi de formulaire de lead », compte 965-481-0994. */
-export const GOOGLE_ADS_LEAD_LABEL = "4wI2CKaE_50dEJidv_pE";
+export const GOOGLE_ADS_LEAD_LABEL = GOOGLE_ADS_CONVERSION_LABELS.lead;
 export const GOOGLE_ADS_LEAD_SEND_TO = `${GOOGLE_ADS_ID}/${GOOGLE_ADS_LEAD_LABEL}`;
-
-type GtagFn = (...args: unknown[]) => void;
-
-const sentLeadIds = new Set<string>();
 
 /**
  * Une seule conversion, après confirmation serveur.
  * Valeur 0 : une demande n'a pas le prix d'une formation.
  * Un clic WhatsApp, un formulaire invalide ou un rechargement ne passent pas ici.
+ * Rien n'est envoyé sans consentement « Publicité ».
  */
 export function trackLeadFormSent(
   transactionId: string,
   user?: { email?: string; phone?: string },
 ) {
-  if (typeof window === "undefined" || !transactionId || sentLeadIds.has(transactionId)) return;
-  sentLeadIds.add(transactionId);
-
-  const w = window as Window & { gtag?: GtagFn; dataLayer?: unknown[] };
-  w.dataLayer = w.dataLayer || [];
-  const gtag: GtagFn =
-    typeof w.gtag === "function"
-      ? w.gtag.bind(w)
-      : (...args: unknown[]) => {
-          w.dataLayer!.push(args);
-        };
-
+  if (typeof window === "undefined" || !transactionId) return;
   const email = user?.email?.trim();
   const phone = user?.phone?.trim();
-  if (email || phone) {
+  // Données utilisateur avant la conversion (conversions améliorées), sous consentement.
+  if (readConsent()?.ads && (email || phone)) {
     gtag("set", "user_data", {
       ...(email ? { email } : {}),
       ...(phone ? { phone_number: phone } : {}),
     });
   }
-
-  gtag("event", "conversion", {
-    send_to: GOOGLE_ADS_LEAD_SEND_TO,
-    transaction_id: transactionId,
-    value: 0,
-    currency: "EUR",
-  });
+  sendAdsConversion("lead", { transactionId, value: 0 });
 }
 
 /** 06… → +33… pour le format attendu par Google (E.164). */

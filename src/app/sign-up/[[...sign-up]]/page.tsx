@@ -4,6 +4,7 @@ import Image from "next/image";
 import { ArabicBackground } from "@/components/ArabicBackground";
 import { Metadata } from "next";
 import { PostPaymentSignUp } from "@/components/auth/PostPaymentSignUp";
+import { PurchaseConversion } from "@/components/auth/PurchaseConversion";
 
 export const metadata: Metadata = {
   title: "Inscription | Espace Membre ISHES",
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 export default async function SignUpPage({
   searchParams,
 }: {
-  searchParams: Promise<{ email_address?: string }>;
+  searchParams: Promise<{ email_address?: string; session_id?: string; acct?: string }>;
 }) {
   const params = await searchParams;
   const email = params.email_address;
@@ -21,6 +22,8 @@ export default async function SignUpPage({
   return (
     <div className="min-h-screen relative flex items-center justify-center bg-[#FAFAFA] p-6 pt-20 overflow-hidden">
       <ArabicBackground />
+      {/* Retour de paiement Stripe : conversion Google Ads « Achat formation ». */}
+      <PurchaseConversion sessionId={params.session_id} account={params.acct} />
       <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[800px] h-[800px] bg-ishes-blue/5 blur-[120px] rounded-full pointer-events-none -z-10" />
       <div className="absolute bottom-[-10%] left-[10%] w-[600px] h-[600px] bg-ishes-gold/5 blur-[100px] rounded-full pointer-events-none -z-10" />
 

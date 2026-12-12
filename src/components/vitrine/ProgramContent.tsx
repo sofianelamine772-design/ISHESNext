@@ -179,8 +179,9 @@ export const PROGRAMS: Program[] = [
     subtitle: "Découvrez l'histoire de la révélation et de la préservation du Livre Saint. Module passionnant.",
     tagText: "HISTOIRE",
     tagColor: "bg-amber-100 text-amber-700",
-    durationText: "4 mois",
+    durationText: "4 à 5 mois",
     features: [
+      "Début : dimanche 10 janvier 2027",
       "1h direct + replay dispo",
       "Révélation du Coran",
       "Préservation du Coran",
@@ -201,8 +202,8 @@ export const PROGRAMS: Program[] = [
     tagColor: "bg-amber-100 text-amber-700",
     durationText: "Mercredi 20h-21h",
     features: [
-      "Module 4 à 5 mois",
-      "Début : Janvier 2027",
+      "Module 4 mois",
+      "Début : mercredi 6 janvier 2027",
       "Histoire & Sciences",
       "Arts & Philosophie",
     ],

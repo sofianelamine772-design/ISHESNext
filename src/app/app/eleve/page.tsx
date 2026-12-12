@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { fetchStudentCertificateDataAction, fetchStudentBillingDataAction, getStudentStripeReceiptUrlAction } from "@/app/actions/students";
+import { fetchStudentCertificateDataAction, fetchStudentBillingDataAction, refreshStudentStripePaymentsAction, getStudentStripeReceiptUrlAction } from "@/app/actions/students";
 import { Button } from "@/components/ui/button";
 import { ArabicBackground } from "@/components/ArabicBackground";
 import { motion } from "framer-motion";
@@ -81,10 +81,20 @@ export default function EleveDashboard() {
   useEffect(() => {
     if (!activeChildId) return;
     let cancelled = false;
-    const loadBilling = async () => {
+    const loadBilling = async (checkStripe = true) => {
       setLoadingPayments(true);
       try {
         const payRes = await fetchStudentBillingDataAction(activeChildId);
+        // En arrière-plan : revérification chez Stripe (prélèvement relancé avec
+        // succès, mensualité pas encore affichée). Si quelque chose a été corrigé,
+        // les paiements se rechargent tout seuls.
+        if (checkStripe) {
+          void refreshStudentStripePaymentsAction(activeChildId)
+            .then((res) => {
+              if (res.changed && !cancelled) void loadBilling(false);
+            })
+            .catch(() => {});
+        }
         if (cancelled || !payRes.success || !payRes.data) return;
         setPayments(payRes.data.payments);
         setFamilyInscriptions(payRes.data.inscriptions);

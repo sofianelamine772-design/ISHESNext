@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { SignUp, useAuth, useUser, useClerk } from "@clerk/nextjs";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { SIGNUP_PENDING_KEY } from "@/components/AnalyticsTracker";
 
 /**
  * Après un paiement Stripe, on arrive ici avec ?email_address=...
@@ -65,6 +66,17 @@ export function PostPaymentSignUp({ paymentEmail }: { paymentEmail?: string }) {
       cancelled = true;
     };
   }, [isLoaded, isSignedIn, user, expected, router, signOut]);
+
+  // Le formulaire est affiché : si un compte est créé ensuite, AnalyticsTracker
+  // enverra la conversion « Création de compte ».
+  useEffect(() => {
+    if (!ready || isSignedIn) return;
+    try {
+      window.sessionStorage.setItem(SIGNUP_PENDING_KEY, "1");
+    } catch {
+      /* stockage indisponible */
+    }
+  }, [ready, isSignedIn]);
 
   if (!ready) {
     return (

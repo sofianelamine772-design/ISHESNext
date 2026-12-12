@@ -427,7 +427,7 @@ export async function POST(req: Request) {
         ...(showStripePromoField ? { allow_promotion_codes: true } : {}),
         success_url: isLocal
           ? `${baseUrl}/api/checkout/local-success?session_id={CHECKOUT_SESSION_ID}&email=${encodeURIComponent(body.email || '')}`
-          : `${baseUrl}/sign-up?email_address=${encodeURIComponent(body.email || '')}`,
+          : `${baseUrl}/sign-up?email_address=${encodeURIComponent(body.email || '')}&session_id={CHECKOUT_SESSION_ID}&acct=${stripeAccount}`,
         cancel_url: `${baseUrl}/inscription?canceled=true`,
         metadata: {
           ...metadata,
@@ -465,7 +465,7 @@ export async function POST(req: Request) {
         },
         success_url: isLocal
           ? `${baseUrl}/api/checkout/local-success?session_id={CHECKOUT_SESSION_ID}&email=${encodeURIComponent(body.email || '')}`
-          : `${baseUrl}/sign-up?email_address=${encodeURIComponent(body.email || '')}`,
+          : `${baseUrl}/sign-up?email_address=${encodeURIComponent(body.email || '')}&session_id={CHECKOUT_SESSION_ID}&acct=${stripeAccount}`,
         cancel_url: `${baseUrl}/inscription?canceled=true`,
         metadata,
       };

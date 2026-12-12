@@ -313,7 +313,7 @@ export const PROGRAMS_DATA: Record<string, any> = {
   },
   "sciences_du_coran": {
     title: "Sciences du Coran",
-    duration: "4 mois",
+    duration: "4 à 5 mois",
     tag: "Histoire & Révélation",
     price: "399 €",
     hook: "Découvre l’histoire vivante du Livre d’ALLAH.",
@@ -589,7 +589,7 @@ Piliers de l'apprentissage, gestion de classe, prévention des conflits, créati
   },
   "civilisation_arabo_musulmane": {
     title: "Civilisation Arabo-Musulmane",
-    duration: "4 à 5 mois",
+    duration: "4 mois",
     tag: "HISTOIRE",
     price: "349 €",
     hook: "Explorez l'âge d'or des sciences, des arts et de la philosophie arabo-musulmane.",
@@ -598,10 +598,10 @@ Piliers de l'apprentissage, gestion de classe, prévention des conflits, créati
       { t: "L'Âge d'Or", d: "Histoire des Sciences et des Arts" },
       { t: "Philosophie", d: "Éthique et transmission des savoirs" },
       { t: "Inter-culturel", d: "Échanges et héritage contemporain" },
-      { t: "En Direct", d: "Mercredi de 20h à 21h (Début janvier 2027)" }
+      { t: "En Direct", d: "Mercredi de 20h à 21h (début le mercredi 6 janvier 2027)" }
     ],
     whyMe: [
-      "Module de 4 à 5 mois, un cours par semaine",
+      "Module de 4 mois, un cours par semaine",
       "Découvrir notre histoire sous un angle inédit",
       "Immersion culturelle et historique",
       "Comprendre l'apport de l'Islam à l'humanité"

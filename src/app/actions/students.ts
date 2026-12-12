@@ -2542,6 +2542,80 @@ export async function updateDistanceSlotTeacherAction(params: {
 }
 
 /**
+ * Ouverture d'un dossier (espace admin ou espace élève) : relit chez Stripe les
+ * prélèvements de la famille et corrige la base tout de suite, sans attendre le
+ * webhook ni la synchronisation nocturne. Renvoie `changed: true` si l'écran
+ * doit être rechargé.
+ *
+ * Accès : administrateur, ou parent/élève connecté avec l'e-mail de la famille.
+ * Ne fait aucun appel Stripe quand il n'y a rien à vérifier (tout est réglé,
+ * aucun prélèvement en échec) ni plus d'une fois toutes les 2 minutes par famille.
+ */
+export async function refreshStudentStripePaymentsAction(
+  studentId: string,
+): Promise<{ success: boolean; changed: boolean; error?: string }> {
+  try {
+    if (!studentId) return { success: false, changed: false, error: 'Élève introuvable.' };
+    const user = await currentUser();
+    const email = user?.primaryEmailAddress?.emailAddress || user?.emailAddresses?.[0]?.emailAddress || '';
+    if (!user || !email) return { success: false, changed: false, error: 'Non connecté.' };
+
+    const baseOf = (e: string) => {
+      const [local, domain] = (e || '').toLowerCase().split('@');
+      return domain ? `${local.split('+')[0]}@${domain}` : (e || '').toLowerCase();
+    };
+
+    const { data: etudiant } = await supabaseAdmin
+      .from('etudiants')
+      .select('id, email')
+      .eq('id', studentId)
+      .maybeSingle();
+    if (!etudiant) return { success: false, changed: false, error: 'Élève introuvable.' };
+
+    const familyEmail = baseOf(etudiant.email || '');
+    if (!isAdminEmail(email) && (!familyEmail || baseOf(email) !== familyEmail)) {
+      return { success: false, changed: false, error: 'Accès refusé.' };
+    }
+
+    let familyIds: string[] = [studentId];
+    if (familyEmail) {
+      const { data: family } = await supabaseAdmin.from('etudiants').select('id').eq('email', familyEmail);
+      familyIds = Array.from(new Set([studentId, ...(family || []).map((m: { id: string }) => m.id)]));
+    }
+
+    // Rien à vérifier : aucun prélèvement en échec et plus rien à payer.
+    const billing = await fetchStudentBillingDataAction(studentId);
+    const hasFailedInvoice = (billing.data?.payments || []).some(
+      (p: { status?: string; stripe_session_id?: string | null }) =>
+        p.status === 'failed' && String(p.stripe_session_id || '').startsWith('in_'),
+    );
+    const familyReste = Number(billing.data?.family_reste_a_payer ?? billing.data?.reste_a_payer ?? 0);
+    if (!hasFailedInvoice && familyReste <= 0) return { success: true, changed: false };
+
+    const { refreshFamilyStripePayments, shouldRefreshFamilyNow } = await import('@/lib/stripe-family-refresh');
+    if (!shouldRefreshFamilyNow(familyEmail || studentId)) return { success: true, changed: false };
+
+    const result = await refreshFamilyStripePayments(familyIds);
+    if (result.errors.length) {
+      console.error('[refreshStudentStripePayments]', studentId, result.errors.slice(0, 5));
+    }
+    if (result.changed) {
+      // Le statut « payé / partiel » se calcule par famille : on recalcule chaque membre.
+      for (const id of new Set([...familyIds, ...result.touched])) {
+        await syncStudentPaidStatus(id);
+      }
+      console.log(
+        `[refreshStudentStripePayments] famille de ${studentId} : ${result.fixed} régularisé(s), ${result.inserted} ajouté(s), ${result.updated} mis à jour.`,
+      );
+    }
+    return { success: true, changed: result.changed };
+  } catch (err: any) {
+    console.error('[refreshStudentStripePayments] Erreur:', err);
+    return { success: false, changed: false, error: 'Vérification Stripe impossible.' };
+  }
+}
+
+/**
  * Rattrapage : relit les factures Stripe (Distance + Présentiel) des N derniers jours
  * et ajoute en base les mensualités réussies / échouées que le webhook aurait manquées.
  */

@@ -1,46 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Script from "next/script";
-import { GoogleAnalytics } from "@next/third-parties/google";
+import { useEffect } from "react";
 import { CONSENT_CHANGED_EVENT, readConsent, type CookieConsent } from "@/lib/cookie-consent";
+import { applyGoogleConsent } from "@/lib/google-tag";
 
-export const GA_MEASUREMENT_ID = "G-WS8XG0WKXZ";
-export const GOOGLE_ADS_ID = "AW-18510499480";
+export { GA_MEASUREMENT_ID, GOOGLE_ADS_ID } from "@/lib/google-tag";
 
 /**
- * Charge Google Analytics et Google Ads UNIQUEMENT après consentement.
+ * Balise Google (Analytics + Ads) avec le mode de consentement v2.
  * Sans consentement, aucun script Google n'est injecté et aucun cookie
- * _ga / _gcl n'est déposé.
+ * _ga / _gcl n'est déposé. Après un choix, les signaux ad_storage, ad_user_data,
+ * ad_personalization et analytics_storage sont transmis à Google.
  */
 export function ConsentScripts() {
-  const [consent, setConsent] = useState<CookieConsent | null>(null);
-
   useEffect(() => {
-    setConsent(readConsent());
-    const onChange = (e: Event) => setConsent((e as CustomEvent<CookieConsent>).detail ?? readConsent());
+    applyGoogleConsent(readConsent());
+    const onChange = (e: Event) =>
+      applyGoogleConsent((e as CustomEvent<CookieConsent>).detail ?? readConsent());
     window.addEventListener(CONSENT_CHANGED_EVENT, onChange);
     return () => window.removeEventListener(CONSENT_CHANGED_EVENT, onChange);
   }, []);
 
-  if (!consent) return null;
-
-  return (
-    <>
-      {consent.analytics && <GoogleAnalytics gaId={GA_MEASUREMENT_ID} />}
-      {consent.ads && (
-        <>
-          <Script src={`https://www.googletagmanager.com/gtag/js?id=${GOOGLE_ADS_ID}`} strategy="afterInteractive" />
-          <Script id="google-ads-aw" strategy="afterInteractive">
-            {`
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-              gtag('config', '${GOOGLE_ADS_ID}');
-            `}
-          </Script>
-        </>
-      )}
-    </>
-  );
+  return null;
 }

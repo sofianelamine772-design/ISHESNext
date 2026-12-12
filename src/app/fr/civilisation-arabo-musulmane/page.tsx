@@ -75,12 +75,12 @@ const CIV_FAQS = [
   {
     question: "Comment se déroule le cours de civilisation arabo-musulmane en ligne ?",
     answer:
-      "Le module dure 4 à 5 mois, à partir de janvier 2027, avec un cours par semaine le mercredi de 20h à 21h, en direct sur Zoom. Les replays et tous les supports sont inclus, et un groupe WhatsApp privé permet d'échanger entre les séances. L'approche est culturelle et historique : histoire, sciences, philosophie, arts, architecture, échanges interculturels et héritage contemporain.",
+      "Le module dure 4 mois, à partir du mercredi 6 janvier 2027, avec un cours par semaine le mercredi de 20h à 21h, en direct sur Zoom. Les replays et tous les supports sont inclus, et un groupe WhatsApp privé permet d'échanger entre les séances. L'approche est culturelle et historique : histoire, sciences, philosophie, arts, architecture, échanges interculturels et héritage contemporain.",
   },
   {
     question: "Combien coûte le cours de civilisation arabo-musulmane et quand commence-t-il ?",
     answer:
-      "Le module coûte 349 € en paiement unique sécurisé, pour 4 à 5 mois de cours, replays et supports inclus. La première session démarre en janvier 2027 et l'inscription se fait immédiatement en ligne. Pour une question avant de s'inscrire, un échange WhatsApp est possible via la page contact de l'Institut ISHES.",
+      "Le module coûte 349 € en paiement unique sécurisé, pour 4 mois de cours, replays et supports inclus. La première session démarre le mercredi 6 janvier 2027 et l'inscription se fait immédiatement en ligne. Pour une question avant de s'inscrire, un échange WhatsApp est possible via la page contact de l'Institut ISHES.",
   },
   {
     question: "Faut-il être étudiant en histoire pour suivre le cours de civilisation arabo-musulmane ?",
@@ -92,7 +92,7 @@ const CIV_FAQS = [
 export const metadata = buildPageMetadata({
   title: "Civilisation arabo-musulmane — histoire, âge d'or et savants | ISHES",
   description:
-    "Cours en ligne : civilisation arabo-musulmane, de l'Arabie à l'Andalousie. Âge d'or, Bagdad, Cordoue, Al-Khwārizmī, Avicenne, Averroès, Ibn Khaldūn. Formation ISHES 4 à 5 mois, 349 €.",
+    "Cours en ligne : civilisation arabo-musulmane, de l'Arabie à l'Andalousie. Âge d'or, Bagdad, Cordoue, Al-Khwārizmī, Avicenne, Averroès, Ibn Khaldūn. Formation ISHES 4 mois, 349 €.",
   path: CIVILISATION_PATH,
   keywords: [
     "civilisation arabo-musulmane",
@@ -183,7 +183,7 @@ export default function CivilisationPage() {
             <div className="flex flex-wrap items-center gap-x-8 gap-y-6 pt-12 mt-12 border-t border-gray-200">
               <div className="flex items-center gap-3">
                 <Calendar className="w-6 h-6 text-ishes-gold" />
-                <span className="text-sm font-bold text-gray-700 leading-tight">Janvier 2027</span>
+                <span className="text-sm font-bold text-gray-700 leading-tight">Début le mercredi 6 janvier 2027 à 20h</span>
               </div>
               <div className="hidden md:block w-px h-8 bg-gray-200"></div>
               
@@ -201,7 +201,7 @@ export default function CivilisationPage() {
 
               <div className="flex items-center gap-3">
                 <Hourglass className="w-6 h-6 text-ishes-gold" />
-                <span className="text-xs font-bold text-ishes-dark leading-tight">Durée<br/><span className="text-gray-500 font-medium">4 à 5 mois</span></span>
+                <span className="text-xs font-bold text-ishes-dark leading-tight">Durée<br/><span className="text-gray-500 font-medium">4 mois</span></span>
               </div>
               <div className="hidden md:block w-px h-8 bg-gray-200"></div>
 
@@ -242,8 +242,8 @@ export default function CivilisationPage() {
       </section>
 
       <CourseCadenceNote>
-        Dès janvier 2027, un cours par semaine, le mercredi de 20h à 21h, en direct sur Zoom, avec
-        les replays. Le module dure 4 à 5 mois, tarif 349 €, et tous les supports sont inclus.
+        Dès le mercredi 6 janvier 2027, un cours par semaine, le mercredi de 20h à 21h, en direct sur Zoom, avec
+        les replays. Le module dure 4 mois, tarif 349 €, et tous les supports sont inclus.
       </CourseCadenceNote>
 
       {/* ─── POUR QUI ─── */}
@@ -466,7 +466,7 @@ export default function CivilisationPage() {
               { num: 1, icon: Calendar, title: "Tu t'inscris", desc: "Sélectionne la formation et valide ton inscription." },
               { num: 2, icon: Mail, title: "Tu reçois tes accès", desc: "Accès immédiat au groupe WhatsApp dédié." },
               { num: 3, icon: Video, title: "Tu assistes aux cours", desc: "Tous les mercredis de 20h à 21h en direct." },
-              { num: 4, icon: BookOpen, title: "Tu parcours l'histoire", desc: "Immersion sur 4 à 5 mois dans notre riche héritage." }
+              { num: 4, icon: BookOpen, title: "Tu parcours l'histoire", desc: "Immersion sur 4 mois dans notre riche héritage." }
             ].map((step, i) => (
                <div key={i} className="relative flex flex-col items-center text-center group">
                  <div className="w-12 h-12 bg-ishes-dark text-white rounded-full flex items-center justify-center font-black text-xl mb-6 relative z-10 border-4 border-white shadow-lg group-hover:scale-110 transition-transform">
@@ -490,7 +490,7 @@ export default function CivilisationPage() {
             <div className="text-5xl md:text-6xl font-black text-ishes-gold flex items-baseline gap-4 justify-center md:justify-start">
               <DistancielPrice price={349} slug="civilisation_arabo_musulmane" originalClassName="text-2xl md:text-3xl" />
             </div>
-            <h3 className="text-lg font-medium text-gray-300">Module 4 à 5 mois · début janvier 2027</h3>
+            <h3 className="text-lg font-medium text-gray-300">Module 4 mois · début le mercredi 6 janvier 2027 à 20h</h3>
           </div>
 
           {/* Section Milieu : Info */}

@@ -60,9 +60,28 @@ export async function POST(req: Request) {
       }
     }
 
-    if (event.type === 'invoice.payment_succeeded' || event.type === 'invoice.payment_failed') {
+    // Facture annulée dans Stripe : un éventuel « échoué » affiché n'est plus dû.
+    if (event.type === 'invoice.voided') {
       const invoice = event.data.object as Stripe.Invoice;
-      const status = event.type === 'invoice.payment_succeeded' ? 'succeeded' : 'failed';
+      const { removeVoidedInvoicePayment } = await import('@/lib/stripe-invoice-sync');
+      const removed = invoice.id ? await removeVoidedInvoicePayment(invoice.id) : null;
+      if (removed?.etudiantId) {
+        const { syncStudentPaidStatus } = await import('@/app/actions/students');
+        await syncStudentPaidStatus(removed.etudiantId);
+      }
+      console.log(`[WEBHOOK] invoice ${invoice.id} annulée → ${removed ? 'ligne retirée' : 'rien à retirer'}`);
+    }
+
+    // `invoice.paid` n'est traité que pour une facture marquée payée à la main dans
+    // Stripe (hors prélèvement) : dans ce cas Stripe n'envoie pas
+    // `invoice.payment_succeeded`. Pour un prélèvement normal les deux événements
+    // arrivent en même temps : on n'en traite qu'un, pour ne jamais créer de doublon.
+    const invoicePaid =
+      event.type === 'invoice.payment_succeeded' ||
+      (event.type === 'invoice.paid' && (event.data.object as any)?.paid_out_of_band === true);
+    if (invoicePaid || event.type === 'invoice.payment_failed') {
+      const invoice = event.data.object as Stripe.Invoice;
+      const status = invoicePaid ? 'succeeded' : 'failed';
       const { recordInvoicePayment, removeVoidedInvoicePayment } = await import('@/lib/stripe-invoice-sync');
       const { enforceInstallmentStop } = await import('@/lib/stripe-subscription-stop');
 
@@ -122,7 +141,7 @@ export async function POST(req: Request) {
         await syncStudentPaidStatus(result.etudiantId);
       }
 
-      if (event.type === 'invoice.payment_succeeded' && subscriptionId) {
+      if (invoicePaid && subscriptionId) {
         try {
           const stop = await enforceInstallmentStop(stripe as any, subscriptionId);
           if (stop.action !== 'none') {

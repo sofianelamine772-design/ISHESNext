@@ -111,6 +111,11 @@ export async function recordInvoicePayment(params: {
   invoice: Stripe.Invoice;
   status: InvoiceRecordStatus;
   stripeAccount: StripeAccountId;
+  /**
+   * Élève déjà connu (celui qui porte le paiement initial de l'abonnement).
+   * Évite de re-deviner l'élève par e-mail quand une mensualité manque en base.
+   */
+  preferredEtudiantId?: string | null;
 }): Promise<RecordInvoiceResult> {
   const { stripe, invoice, status, stripeAccount } = params;
 
@@ -149,7 +154,7 @@ export async function recordInvoicePayment(params: {
     return { action: 'updated', paymentId: existing.id, etudiantId: existing.etudiant_id };
   }
 
-  const etudiantId = await resolveStudentForInvoice(stripe, invoice);
+  const etudiantId = params.preferredEtudiantId || (await resolveStudentForInvoice(stripe, invoice));
   if (!etudiantId) {
     return { action: 'skipped', reason: `aucun élève trouvé pour ${invoice.customer_email || idOf(invoice.customer)}` };
   }
@@ -200,6 +205,8 @@ export type StripeSyncReport = {
   skipped: { invoiceId: string; account: StripeAccountId; reason: string }[];
   errors: { invoiceId: string; account: StripeAccountId; message: string }[];
   touchedStudents: string[];
+  /** Lignes « échoué » corrigées après relecture de leur facture (quel que soit leur âge). */
+  reconciledFailed: number;
   /** Abonnements arrêtés car toutes leurs échéances étaient déjà payées. */
   cancelledSubscriptions: { subscriptionId: string; account: StripeAccountId; paid: number; total: number }[];
 };
@@ -223,10 +230,96 @@ export async function removeVoidedInvoicePayment(
   return { etudiantId: failed[0].etudiant_id };
 }
 
+/** Comptes Stripe utilisables (Présentiel seulement s'il est configuré). */
+export function configuredStripeAccounts(): StripeAccountId[] {
+  return isPresentielStripeConfigured() ? ['distanciel', 'presentiel'] : ['distanciel'];
+}
+
+/** `true` si Stripe répond « cet objet n'existe pas sur ce compte ». */
+export function isStripeMissingError(err: unknown): boolean {
+  const e = err as { code?: string; statusCode?: number } | null;
+  return e?.code === 'resource_missing' || e?.statusCode === 404;
+}
+
+/** Facture Stripe, ou `null` si elle n'existe pas sur ce compte. */
+export async function retrieveInvoiceOrNull(invoiceId: string, account: StripeAccountId) {
+  try {
+    return await getStripeClient(account, { legacyApi: true }).invoices.retrieve(invoiceId);
+  } catch (err) {
+    if (isStripeMissingError(err)) return null;
+    throw err;
+  }
+}
+
+/**
+ * Filet de sécurité indépendant de la fenêtre de dates : chaque ligne « échoué »
+ * liée à une facture Stripe (`in_…`) est relue directement chez Stripe, quel que
+ * soit son âge.
+ *  - facture payée entre-temps (relance tardive, carte changée, paiement depuis
+ *    Stripe) → la ligne passe en « réglé » ;
+ *  - facture annulée (void) → la ligne est retirée (le prélèvement n'est plus dû) ;
+ *  - toujours impayée → inchangée.
+ * `retrieve` renvoie `null` si la facture est introuvable sur ce compte.
+ */
+export async function reconcileFailedInvoicePayments(
+  retrieve: (
+    invoiceId: string,
+    account: StripeAccountId,
+  ) => Promise<Pick<Stripe.Invoice, 'status' | 'amount_paid'> | null>,
+  accounts: StripeAccountId[],
+  /** Limite la relecture à ces élèves (une famille). Sans filtre : toute la base. */
+  onlyStudentIds?: string[],
+): Promise<{ fixed: number; removed: number; touched: string[]; errors: { invoiceId: string; message: string }[] }> {
+  const out = { fixed: 0, removed: 0, touched: [] as string[], errors: [] as { invoiceId: string; message: string }[] };
+  if (onlyStudentIds && onlyStudentIds.length === 0) return out;
+  let query = supabaseAdmin
+    .from('paiements')
+    .select('id, etudiant_id, stripe_session_id, stripe_account, status')
+    .eq('status', 'failed')
+    .like('stripe_session_id', 'in_%');
+  if (onlyStudentIds) query = query.in('etudiant_id', onlyStudentIds);
+  const { data: rows, error } = await query;
+  if (error) {
+    out.errors.push({ invoiceId: 'paiements', message: error.message });
+    return out;
+  }
+  const touched = new Set<string>();
+  for (const row of rows || []) {
+    const invoiceId = String(row.stripe_session_id);
+    const preferred: StripeAccountId = row.stripe_account === 'presentiel' ? 'presentiel' : 'distanciel';
+    const order = [preferred, ...accounts.filter((a) => a !== preferred)].filter((a) => accounts.includes(a));
+    try {
+      let invoice: Pick<Stripe.Invoice, 'status' | 'amount_paid'> | null = null;
+      for (const account of order) {
+        invoice = await retrieve(invoiceId, account);
+        if (invoice) break;
+      }
+      if (!invoice) continue;
+      if (invoice.status === 'paid') {
+        const update: Record<string, unknown> = { status: 'succeeded', error_message: null };
+        if (invoice.amount_paid > 0) update.amount = invoice.amount_paid / 100;
+        const { error: upErr } = await supabaseAdmin.from('paiements').update(update).eq('id', row.id);
+        if (upErr) throw upErr;
+        out.fixed++;
+        if (row.etudiant_id) touched.add(row.etudiant_id);
+      } else if (invoice.status === 'void') {
+        const { error: delErr } = await supabaseAdmin.from('paiements').delete().eq('id', row.id);
+        if (delErr) throw delErr;
+        out.removed++;
+        if (row.etudiant_id) touched.add(row.etudiant_id);
+      }
+    } catch (err: any) {
+      out.errors.push({ invoiceId, message: err?.message || String(err) });
+    }
+  }
+  out.touched = [...touched];
+  return out;
+}
+
 /** Relit les factures Stripe récentes (tous comptes) et comble les paiements manquants en base. */
 export async function syncStripeInvoices(days = 60): Promise<StripeSyncReport> {
   const report: StripeSyncReport = {
-    scanned: 0, inserted: 0, updated: 0, skipped: [], errors: [], touchedStudents: [], cancelledSubscriptions: [],
+    scanned: 0, inserted: 0, updated: 0, reconciledFailed: 0, skipped: [], errors: [], touchedStudents: [], cancelledSubscriptions: [],
   };
   const touched = new Set<string>();
   const accounts: StripeAccountId[] = isPresentielStripeConfigured()
@@ -313,6 +406,18 @@ export async function syncStripeInvoices(days = 60): Promise<StripeSyncReport> {
         report.errors.push({ invoiceId: `subscriptions:${status}`, account, message: err?.message || String(err) });
       }
     }
+  }
+
+  // Anciennes lignes « échoué » : relues une à une, même hors de la fenêtre de dates.
+  try {
+    const rec = await reconcileFailedInvoicePayments(retrieveInvoiceOrNull, accounts);
+    report.reconciledFailed = rec.fixed + rec.removed;
+    rec.touched.forEach((id) => touched.add(id));
+    for (const e of rec.errors) {
+      report.errors.push({ invoiceId: e.invoiceId, account: 'distanciel', message: `relecture échec : ${e.message}` });
+    }
+  } catch (err: any) {
+    report.errors.push({ invoiceId: 'reconcile-failed', account: 'distanciel', message: err?.message || String(err) });
   }
 
   report.touchedStudents = [...touched];

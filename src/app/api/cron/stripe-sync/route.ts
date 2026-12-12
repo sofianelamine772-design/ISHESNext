@@ -44,7 +44,7 @@ export async function GET(request: Request) {
       await logSystemError('Stripe Invoice Sync (cron)', new Error(JSON.stringify(report.errors).slice(0, 2000)));
     }
     console.log(
-      `[cron stripe-sync] ${days} j : ${report.scanned} factures lues, ${report.inserted} ajoutées, ${report.updated} mises à jour, ${report.skipped.length} ignorées, ${report.errors.length} erreurs, ${report.touchedStudents.length} élèves recalculés.`,
+      `[cron stripe-sync] ${days} j : ${report.scanned} factures lues, ${report.inserted} ajoutées, ${report.updated} mises à jour, ${report.reconciledFailed} échecs régularisés, ${report.skipped.length} ignorées, ${report.errors.length} erreurs, ${report.touchedStudents.length} élèves recalculés.`,
     );
     return NextResponse.json({
       ok: true,
@@ -52,6 +52,7 @@ export async function GET(request: Request) {
       scanned: report.scanned,
       inserted: report.inserted,
       updated: report.updated,
+      reconciledFailed: report.reconciledFailed,
       skipped: report.skipped.length,
       errors: report.errors.length,
       touchedStudents: report.touchedStudents.length,

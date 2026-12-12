@@ -7,6 +7,7 @@
 const mockConstruct = jest.fn();
 const mockFulfill = jest.fn();
 const mockRecordInvoice = jest.fn();
+const mockRemoveVoided = jest.fn();
 const mockLogSystemError = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('next/headers', () => ({
@@ -29,6 +30,7 @@ jest.mock('@/lib/stripe-checkout-fulfillment', () => ({
 
 jest.mock('@/lib/stripe-invoice-sync', () => ({
   recordInvoicePayment: (...args: unknown[]) => mockRecordInvoice(...args),
+  removeVoidedInvoicePayment: (...args: unknown[]) => mockRemoveVoided(...args),
 }));
 
 jest.mock('@/lib/error-logger', () => ({
@@ -125,6 +127,37 @@ describe('Webhook Stripe', () => {
     expect(mockRecordInvoice).toHaveBeenCalledWith(
       expect.objectContaining({ invoice, status: 'succeeded', stripeAccount: 'presentiel' }),
     );
+  });
+
+  it('invoice.paid (facture marquée payée à la main) → enregistrée comme réglée', async () => {
+    const invoice = { id: 'in_oob', billing_reason: 'subscription_cycle', subscription: null, paid_out_of_band: true };
+    mockConstruct.mockReturnValue({ event: { type: 'invoice.paid', data: { object: invoice } }, account: 'distanciel' });
+    mockRecordInvoice.mockResolvedValue({ action: 'updated', paymentId: 'p1', etudiantId: 'e1' });
+
+    const res = await POST(req());
+    expect(res.status).toBe(200);
+    expect(mockRecordInvoice).toHaveBeenCalledWith(expect.objectContaining({ invoice, status: 'succeeded' }));
+  });
+
+  it('invoice.paid après un prélèvement normal → ignoré (payment_succeeded suffit, pas de doublon)', async () => {
+    const invoice = { id: 'in_norm', billing_reason: 'subscription_cycle', subscription: null, paid_out_of_band: false };
+    mockConstruct.mockReturnValue({ event: { type: 'invoice.paid', data: { object: invoice } }, account: 'distanciel' });
+
+    const res = await POST(req());
+    expect(res.status).toBe(200);
+    expect(mockRecordInvoice).not.toHaveBeenCalled();
+  });
+
+  it('invoice.voided → la ligne « échoué » est retirée et le statut recalculé', async () => {
+    const { syncStudentPaidStatus } = require('@/app/actions/students');
+    mockConstruct.mockReturnValue({ event: { type: 'invoice.voided', data: { object: { id: 'in_void' } } }, account: 'distanciel' });
+    mockRemoveVoided.mockResolvedValue({ etudiantId: 'e7' });
+
+    const res = await POST(req());
+    expect(res.status).toBe(200);
+    expect(mockRemoveVoided).toHaveBeenCalledWith('in_void');
+    expect(syncStudentPaidStatus).toHaveBeenCalledWith('e7');
+    expect(mockRecordInvoice).not.toHaveBeenCalled();
   });
 
   it('alerte (logSystemError) quand une facture réelle ne peut pas être enregistrée', async () => {

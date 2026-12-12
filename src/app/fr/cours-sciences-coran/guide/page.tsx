@@ -61,7 +61,7 @@ const GUIDE_FAQS = [
   {
     question: "Où suivre un cours de Sciences du Coran en français ?",
     answer:
-      "À l'Institut ISHES, qui propose une formation en ligne de Sciences du Coran de 4 mois, à raison d'un cours par semaine en direct avec replays, pour 399 €, avec un diplôme de fin de parcours. Ce guide gratuit en est l'introduction : il permet de se familiariser avec les notions avant de les étudier en profondeur avec un enseignant.",
+      "À l'Institut ISHES, qui propose une formation en ligne de Sciences du Coran de 4 à 5 mois, à raison d'un cours par semaine en direct avec replays, pour 399 €, avec un diplôme de fin de parcours. Ce guide gratuit en est l'introduction : il permet de se familiariser avec les notions avant de les étudier en profondeur avec un enseignant.",
   },
 ];
 

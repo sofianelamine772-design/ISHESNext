@@ -81,12 +81,12 @@ const SCIENCES_FAQS = [
   {
     question: "Quand ont lieu les cours de Sciences du Coran ?",
     answer:
-      "Les cours de Sciences du Coran ont lieu un dimanche par semaine à 10h30, en direct sur Zoom, à partir d'octobre 2026, pendant 4 mois. Chaque séance est enregistrée : les replays restent accessibles pour rattraper ou réviser. Les supports de cours, les exercices, les évaluations et le groupe WhatsApp dédié aux étudiants sont inclus dans la formation.",
+      "Les cours de Sciences du Coran ont lieu un dimanche par semaine à 10h30, en direct sur Zoom, à partir du dimanche 10 janvier 2027, pendant 4 à 5 mois. Chaque séance est enregistrée : les replays restent accessibles pour rattraper ou réviser. Les supports de cours, les exercices, les évaluations et le groupe WhatsApp dédié aux étudiants sont inclus dans la formation.",
   },
   {
     question: "Combien coûte le cours de Sciences du Coran en ligne ?",
     answer:
-      "La formation complète de Sciences du Coran coûte 399 € pour 4 mois, avec un cours par semaine en direct sur Zoom, les replays, les supports pédagogiques et le suivi. Le paiement est sécurisé et se fait en ligne lors de l'inscription. À la fin des 4 mois, après validation des examens, l'étudiant reçoit le diplôme de fin de parcours de l'Institut ISHES.",
+      "La formation complète de Sciences du Coran coûte 399 € pour 4 à 5 mois, avec un cours par semaine en direct sur Zoom, les replays, les supports pédagogiques et le suivi. Le paiement est sécurisé et se fait en ligne lors de l'inscription. À la fin de la formation, après validation des examens, l'étudiant reçoit le diplôme de fin de parcours de l'Institut ISHES.",
   },
   {
     question: "À qui s'adresse le cours de Sciences du Coran ?",
@@ -116,14 +116,14 @@ const SCIENCES_FAQS = [
   {
     question: "Quelle différence entre le cours de Sciences du Coran et le guide gratuit ?",
     answer:
-      "Le guide gratuit des Sciences du Coran est une fiche de lecture d'environ 18 minutes qui introduit les grandes notions : Révélation, Compagnons, collecte, disciplines et manuscrits. Le cours de 4 mois les développe semaine après semaine avec un enseignant en direct, des exercices, des évaluations, un groupe d'étudiants et un diplôme à la clé. Le guide sert d'introduction ; le cours permet d'étudier réellement.",
+      "Le guide gratuit des Sciences du Coran est une fiche de lecture d'environ 18 minutes qui introduit les grandes notions : Révélation, Compagnons, collecte, disciplines et manuscrits. Le cours de 4 à 5 mois les développe semaine après semaine avec un enseignant en direct, des exercices, des évaluations, un groupe d'étudiants et un diplôme à la clé. Le guide sert d'introduction ; le cours permet d'étudier réellement.",
   },
 ];
 
 export const metadata = buildPageMetadata({
   title: "Cours Sciences du Coran en ligne | ISHES",
   description:
-    "Cours en ligne de Sciences du Coran (4 mois, 399 €) : révélation sur 23 ans, Compagnons, compilation, ‘Ulûm al-Qur'ân et manuscrits. ISHES.",
+    "Cours en ligne de Sciences du Coran (4 à 5 mois, 399 €) : révélation sur 23 ans, Compagnons, compilation, ‘Ulûm al-Qur'ân et manuscrits. ISHES.",
   path: "/fr/cours-sciences-coran",
   keywords: [
     "sciences du coran",
@@ -163,7 +163,7 @@ export default function CoursSciencesCoranPage() {
           ...courseJsonLd({
             name: "Cours de Sciences du Coran",
             description:
-              "Formation en ligne de 4 mois (399 €), un cours par semaine le dimanche à 10h30 sur Zoom, avec replays. Histoire de la révélation, mission du Prophète, rôle des Compagnons, compilation sous Abû Bakr et ‘Uthmân, disciplines des ‘Ulûm al-Qur'ân et manuscrits anciens.",
+              "Formation en ligne de 4 à 5 mois (399 €), un cours par semaine le dimanche à 10h30 sur Zoom, avec replays. Histoire de la révélation, mission du Prophète, rôle des Compagnons, compilation sous Abû Bakr et ‘Uthmân, disciplines des ‘Ulûm al-Qur'ân et manuscrits anciens.",
             path: "/fr/cours-sciences-coran",
             price: "399",
             courseMode: "Online",
@@ -236,7 +236,7 @@ export default function CoursSciencesCoranPage() {
             <div className="flex flex-wrap items-center gap-x-8 gap-y-6 pt-12 mt-12 border-t border-gray-200">
               <div className="flex items-center gap-3">
                 <Calendar className="w-6 h-6 text-ishes-gold" />
-                <span className="text-sm font-bold text-gray-700 leading-tight">Octobre 2026</span>
+                <span className="text-sm font-bold text-gray-700 leading-tight">Début le dimanche 10 janvier 2027 à 10h30</span>
               </div>
               <div className="hidden md:block w-px h-8 bg-gray-200"></div>
               
@@ -254,7 +254,7 @@ export default function CoursSciencesCoranPage() {
 
               <div className="flex items-center gap-3">
                 <Hourglass className="w-6 h-6 text-ishes-gold" />
-                <span className="text-xs font-bold text-ishes-dark leading-tight">Durée<br/><span className="text-gray-500 font-medium">4 mois</span></span>
+                <span className="text-xs font-bold text-ishes-dark leading-tight">Durée<br/><span className="text-gray-500 font-medium">4 à 5 mois</span></span>
               </div>
               <div className="hidden md:block w-px h-8 bg-gray-200"></div>
 
@@ -321,8 +321,8 @@ export default function CoursSciencesCoranPage() {
       </section>
 
       <CourseCadenceNote>
-        Dès octobre 2026, un cours par semaine a lieu le dimanche à 10h30, en direct sur Zoom,
-        avec les replays. La formation dure 4 mois. Tous les supports sont inclus, et le diplôme
+        À partir du dimanche 10 janvier 2027, un cours par semaine a lieu le dimanche à 10h30, en direct sur Zoom,
+        avec les replays. La formation dure 4 à 5 mois. Tous les supports sont inclus, et le diplôme
         ISHES vient clore le parcours.
       </CourseCadenceNote>
 
@@ -521,7 +521,7 @@ export default function CoursSciencesCoranPage() {
               { num: 2, icon: Mail, title: "Tu reçois tes accès", desc: "Accès immédiat à la plateforme et au groupe WhatsApp." },
               { num: 3, icon: Monitor, title: "Tu assistes aux cours", desc: "Cours en direct sur Zoom chaque semaine." },
               { num: 4, icon: GraduationCap, title: "Tu participe aux examens", desc: "Participation aux examens pour valider tes acquis." },
-              { num: 5, icon: Award, title: "Tu valides ton diplôme", desc: "À la fin des 4 mois après validation de ton parcours." }
+              { num: 5, icon: Award, title: "Tu valides ton diplôme", desc: "À la fin de la formation après validation de ton parcours." }
             ].map((step, i) => (
               <div key={i} className="relative flex flex-col items-center text-center group">
                 <div className="w-12 h-12 bg-ishes-dark text-white rounded-full flex items-center justify-center font-black text-xl mb-6 relative z-10 border-4 border-white shadow-lg group-hover:scale-110 transition-transform">
@@ -617,7 +617,7 @@ export default function CoursSciencesCoranPage() {
           
           <div className="text-center md:text-left space-y-2 border-b md:border-b-0 md:border-r border-white/20 pb-6 md:pb-0 pr-0 md:pr-16 w-full md:w-auto">
             <div className="text-5xl md:text-6xl font-black text-[#c19b6c]"><DistancielPrice price={399} slug="sciences_du_coran" originalClassName="text-2xl md:text-3xl" /></div>
-            <h3 className="text-lg font-medium text-gray-300">Formation complète – 4 mois</h3>
+            <h3 className="text-lg font-medium text-gray-300">Formation complète – 4 à 5 mois</h3>
           </div>
 
           <div className="flex flex-col items-center md:items-end gap-4 w-full md:w-auto pl-0 md:pl-16">

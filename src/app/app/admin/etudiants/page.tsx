@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { LogOut, LayoutDashboard, Users, BookOpen, Settings, CreditCard, FileText, Search, Mail, Phone, MapPin, Calendar, CheckCircle2, GraduationCap, X, ChevronRight, Download, Plus, Loader2, AlertCircle, History, Terminal, Send, Trash2, ExternalLink } from "lucide-react";
 import { PaymentSourceBadge } from "@/components/admin/PaymentSourceBadge";
-import { fetchStudentsAction, createStudentManualAction, updateStudentAction, deleteStudentAction, fetchClassesAction, assignStudentToClassAction, fetchPaymentsByStudentAction, sendPaymentReminderAction, fetchStudentBillingDataAction, addManualSettlePaymentAction, updateInscriptionExpectedAmountAction, deletePaymentAction, fetchUsersLoginsAction, getAdminStripeReceiptUrlAction } from "@/app/actions/students";
+import { fetchStudentsAction, createStudentManualAction, updateStudentAction, deleteStudentAction, fetchClassesAction, assignStudentToClassAction, fetchPaymentsByStudentAction, sendPaymentReminderAction, fetchStudentBillingDataAction, refreshStudentStripePaymentsAction, addManualSettlePaymentAction, updateInscriptionExpectedAmountAction, deletePaymentAction, fetchUsersLoginsAction, getAdminStripeReceiptUrlAction } from "@/app/actions/students";
 import { isFormationEnseignante } from "@/lib/pricing";
 import { LogoutButton } from "@/components/LogoutButton";
 import { AdminSidebar } from "@/components/AdminSidebar";
@@ -74,6 +74,10 @@ function EtudiantsContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<CourseModalityFilter>("tous");
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const selectedStudentIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedStudentIdRef.current = selectedStudentId;
+  }, [selectedStudentId]);
   
   const [billingData, setBillingData] = useState<{
     totalExpected: number;
@@ -261,10 +265,25 @@ function EtudiantsContent() {
     fetchStudents();
   }, [selectedYear]);
 
-  const fetchStudentPayments = async (studentId: string) => {
+  const fetchStudentPayments = async (studentId: string, opts: { checkStripe?: boolean } = {}) => {
     setLoadingPayments(true);
     try {
       const result = await fetchStudentBillingDataAction(studentId);
+      // À l'ouverture d'un dossier, en arrière-plan : le site revérifie chez Stripe
+      // les prélèvements de cette famille (relance réussie, mensualité manquante).
+      // S'il corrige quelque chose, le dossier se recharge tout seul.
+      if (opts.checkStripe) {
+        void refreshStudentStripePaymentsAction(studentId)
+          .then(async (res) => {
+            if (!res.changed) return;
+            await fetchStudents();
+            // L'admin a pu ouvrir un autre dossier entre-temps : ne pas l'écraser.
+            if (selectedStudentIdRef.current === studentId) {
+              await fetchStudentPayments(studentId);
+            }
+          })
+          .catch(() => {});
+      }
       if (result.success && result.data) {
         setPayments(result.data.payments || []);
         setBillingData({
@@ -292,7 +311,7 @@ function EtudiantsContent() {
 
   useEffect(() => {
     if (selectedStudentId) {
-      fetchStudentPayments(selectedStudentId);
+      fetchStudentPayments(selectedStudentId, { checkStripe: true });
     } else {
       setPayments([]);
       setBillingData({
