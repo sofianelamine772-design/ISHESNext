@@ -1,8 +1,9 @@
 /**
  * Consentement cookies (RGPD / recommandations CNIL).
  *
- * - Les traceurs non essentiels (Google Analytics, Google Ads) ne sont chargés
- *   qu'après un consentement explicite (voir ConsentScripts).
+ * - Les cookies non essentiels (Google Analytics, Google Ads) ne sont déposés
+ *   qu'après un consentement explicite. La balise Google est chargée avec tout
+ *   refusé par défaut (mode de consentement avancé, voir lib/google-tag).
  * - Refuser est aussi simple qu'accepter (deux boutons de même niveau).
  * - Le choix est conservé 6 mois, puis redemandé (la CNIL recommande ≤ 6 mois,
  *   maximum 13 mois).

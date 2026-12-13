@@ -58,23 +58,49 @@ describe('mode de consentement v2', () => {
     });
   });
 
-  it('sans consentement : aucun script Google, rien dans dataLayer', () => {
+  it('sans consentement : balise chargée, tout refusé par défaut, aucun update', () => {
     applyGoogleConsent(null);
-    applyGoogleConsent({ analytics: false, ads: false });
-    expect(scripts).toHaveLength(0);
-    expect(layer()).toEqual([]);
+    applyGoogleConsent(null);
+    const l = layer();
+    expect(l[0]).toEqual(['consent', 'default', consentSignals(null)]);
+    expect(l[1][0]).toBe('js');
+    expect(l.filter((a) => a[0] === 'consent')).toHaveLength(1);
+    expect(l.filter((a) => a[0] === 'config')).toEqual([
+      ['config', GOOGLE_ADS_ID],
+      ['config', GA_MEASUREMENT_ID],
+    ]);
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0].src).toContain(`googletagmanager.com/gtag/js?id=${GOOGLE_ADS_ID}`);
   });
 
-  it('après acceptation : default denied, puis update granted, puis chargement et config', () => {
+  it('refus explicite : update denied envoyé une seule fois', () => {
+    applyGoogleConsent({ analytics: false, ads: false });
+    applyGoogleConsent({ analytics: false, ads: false });
+    const consents = layer().filter((a) => a[0] === 'consent');
+    expect(consents).toEqual([
+      ['consent', 'default', consentSignals(null)],
+      ['consent', 'update', consentSignals(null)],
+    ]);
+  });
+
+  it('choix déjà enregistré : default denied, puis update granted, AVANT js et config', () => {
     applyGoogleConsent({ analytics: true, ads: true });
     const l = layer();
     expect(l[0]).toEqual(['consent', 'default', consentSignals(null)]);
     expect(l[1]).toEqual(['consent', 'update', consentSignals({ analytics: true, ads: true })]);
     expect(l[2][0]).toBe('js');
-    expect(l).toContainEqual(['config', GA_MEASUREMENT_ID]);
-    expect(l).toContainEqual(['config', GOOGLE_ADS_ID]);
+    expect(l.slice(3).map((a) => a[0])).toEqual(['config', 'config']);
     expect(scripts).toHaveLength(1);
-    expect(scripts[0].src).toContain(`googletagmanager.com/gtag/js?id=${GOOGLE_ADS_ID}`);
+  });
+
+  it('acceptation après coup : un seul update, sans recharger ni reconfigurer', () => {
+    applyGoogleConsent(null);
+    const before = layer().length;
+    applyGoogleConsent({ analytics: true, ads: true });
+    const l = layer();
+    expect(l).toHaveLength(before + 1);
+    expect(l[l.length - 1]).toEqual(['consent', 'update', consentSignals({ analytics: true, ads: true })]);
+    expect(scripts).toHaveLength(1);
   });
 
   it('retrait du consentement : update denied, sans recharger ni reconfigurer', () => {
@@ -86,20 +112,23 @@ describe('mode de consentement v2', () => {
     expect(l[l.length - 1]).toEqual(['consent', 'update', consentSignals(null)]);
     expect(scripts).toHaveLength(1);
   });
-
-  it('analytics seul : Google Ads non configuré', () => {
-    applyGoogleConsent({ analytics: true, ads: false });
-    expect(layer()).not.toContainEqual(['config', GOOGLE_ADS_ID]);
-    applyGoogleConsent({ analytics: true, ads: true });
-    expect(layer().filter((a) => a[0] === 'config')).toHaveLength(2);
-  });
 });
 
 describe('conversions Google Ads', () => {
-  it("n'envoie rien sans consentement publicité", () => {
+  it('sans consentement publicité : conversion transmise, consentement resté refusé', () => {
     store({ analytics: true, ads: false });
-    expect(sendAdsConversion('purchase', { value: 349, transactionId: 'cs_live_x' })).toBe(false);
-    expect(layer()).toEqual([]);
+    expect(sendAdsConversion('purchase', { value: 349, transactionId: 'cs_live_x' })).toBe(true);
+    const l = layer();
+    expect(l[0]).toEqual(['consent', 'default', consentSignals(null)]);
+    expect(l[1]).toEqual(['consent', 'update', consentSignals({ analytics: true, ads: false })]);
+    expect(l.filter((a) => a[0] === 'event')).toHaveLength(1);
+  });
+
+  it('aucun choix : conversion transmise sous refus par défaut, sans update', () => {
+    expect(sendAdsConversion('purchase', { value: 100, transactionId: 'cs_live_y' })).toBe(true);
+    const l = layer();
+    expect(l.filter((a) => a[0] === 'consent')).toEqual([['consent', 'default', consentSignals(null)]]);
+    expect(l[l.length - 1][0]).toBe('event');
   });
 
   it("n'envoie rien tant que le libellé n'est pas configuré", () => {

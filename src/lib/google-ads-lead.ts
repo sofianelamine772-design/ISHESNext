@@ -10,7 +10,7 @@ export const GOOGLE_ADS_LEAD_SEND_TO = `${GOOGLE_ADS_ID}/${GOOGLE_ADS_LEAD_LABEL
  * Une seule conversion, après confirmation serveur.
  * Valeur 0 : une demande n'a pas le prix d'une formation.
  * Un clic WhatsApp, un formulaire invalide ou un rechargement ne passent pas ici.
- * Rien n'est envoyé sans consentement « Publicité ».
+ * Sans consentement « Publicité » : signal anonyme seulement, sans e-mail ni téléphone.
  */
 export function trackLeadFormSent(
   transactionId: string,

@@ -80,7 +80,7 @@ const CIV_FAQS = [
   {
     question: "Combien coûte le cours de civilisation arabo-musulmane et quand commence-t-il ?",
     answer:
-      "Le module coûte 349 € en paiement unique sécurisé, pour 4 mois de cours, replays et supports inclus. La première session démarre le mercredi 6 janvier 2027 et l'inscription se fait immédiatement en ligne. Pour une question avant de s'inscrire, un échange WhatsApp est possible via la page contact de l'Institut ISHES.",
+      "Le module coûte 299 € en paiement unique sécurisé, pour 4 mois de cours, replays et supports inclus. La première session démarre le mercredi 6 janvier 2027 et l'inscription se fait immédiatement en ligne. Pour une question avant de s'inscrire, un échange WhatsApp est possible via la page contact de l'Institut ISHES.",
   },
   {
     question: "Faut-il être étudiant en histoire pour suivre le cours de civilisation arabo-musulmane ?",
@@ -92,7 +92,7 @@ const CIV_FAQS = [
 export const metadata = buildPageMetadata({
   title: "Civilisation arabo-musulmane — histoire, âge d'or et savants | ISHES",
   description:
-    "Cours en ligne : civilisation arabo-musulmane, de l'Arabie à l'Andalousie. Âge d'or, Bagdad, Cordoue, Al-Khwārizmī, Avicenne, Averroès, Ibn Khaldūn. Formation ISHES 4 mois, 349 €.",
+    "Cours en ligne : civilisation arabo-musulmane, de l'Arabie à l'Andalousie. Âge d'or, Bagdad, Cordoue, Al-Khwārizmī, Avicenne, Averroès, Ibn Khaldūn. Formation ISHES 4 mois, 299 €.",
   path: CIVILISATION_PATH,
   keywords: [
     "civilisation arabo-musulmane",
@@ -122,7 +122,7 @@ export default function CivilisationPage() {
           description:
             "Formation ISHES en ligne : de l'Arabie à l'Andalousie, savants, sciences et patrimoine.",
           path: CIVILISATION_PATH,
-          price: "349",
+          price: "299",
           courseMode: "Online",
           workload: "P4M",
           image: "/images/formations/civilisation-hero.jpg",
@@ -243,7 +243,7 @@ export default function CivilisationPage() {
 
       <CourseCadenceNote>
         Dès le mercredi 6 janvier 2027, un cours par semaine, le mercredi de 20h à 21h, en direct sur Zoom, avec
-        les replays. Le module dure 4 mois, tarif 349 €, et tous les supports sont inclus.
+        les replays. Le module dure 4 mois, tarif 299 €, et tous les supports sont inclus.
       </CourseCadenceNote>
 
       {/* ─── POUR QUI ─── */}

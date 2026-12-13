@@ -1,12 +1,14 @@
 /**
  * Balise Google (gtag.js) : Google Analytics + Google Ads, mode de consentement v2.
  *
- * - Par défaut les quatre signaux (ad_storage, ad_user_data, ad_personalization,
- *   analytics_storage) sont « denied ».
- * - Le script Google n'est injecté qu'après un consentement (mode « basique ») :
- *   la politique de confidentialité promet qu'aucun script Google n'est chargé avant.
+ * Mode « avancé » (demandé par le gestionnaire des campagnes) :
+ * - La balise est chargée sur toutes les pages, avec les quatre signaux (ad_storage,
+ *   ad_user_data, ad_personalization, analytics_storage) à « denied » par défaut.
+ *   Tant qu'ils sont refusés, Google ne dépose ni ne lit aucun cookie : il reçoit des
+ *   signaux sans identifiant, qui lui servent à estimer les conversions.
  * - Quand le visiteur accepte (ou change d'avis), on envoie « consent update ».
- * - Les conversions Google Ads ne partent que si la catégorie « Publicité » est acceptée.
+ * - Les conversions sont toujours transmises à la balise ; c'est elle qui applique le
+ *   consentement (mesure complète si accepté, signal anonyme sinon).
  */
 import { readConsent, type CookieConsent } from '@/lib/cookie-consent';
 
@@ -37,6 +39,7 @@ type GtagWindow = Window & {
 
 const GTAG_SCRIPT_ID = 'ishes-gtag-js';
 let defaultConsentSent = false;
+let lastUpdate = '';
 const configuredIds = new Set<string>();
 const sentConversions = new Set<string>();
 
@@ -66,45 +69,47 @@ export function gtag(...args: unknown[]): void {
 }
 
 /**
- * Applique le choix de cookies à la balise Google.
- * Sans aucun consentement : rien n'est chargé. Appelée à chaque changement de choix.
+ * Met la balise Google en place et lui transmet le choix de cookies.
+ * Appelée au chargement de chaque page et à chaque changement de choix.
+ * Ordre imposé par Google : consent default → consent update → js → config.
  */
 export function applyGoogleConsent(consent: Pick<CookieConsent, 'analytics' | 'ads'> | null) {
   if (typeof window === 'undefined') return;
-  const any = Boolean(consent?.analytics || consent?.ads);
-  // Jamais consenti et rien de chargé : on ne touche à rien.
-  if (!any && !defaultConsentSent) return;
 
   if (!defaultConsentSent) {
     defaultConsentSent = true;
     gtag('consent', 'default', consentSignals(null));
   }
-  gtag('consent', 'update', consentSignals(consent));
-  if (!any) return;
+  // Un choix a été fait (ou retiré après avoir été donné) : on le transmet, sans doublon.
+  if (consent || lastUpdate) {
+    const signals = consentSignals(consent);
+    const key = JSON.stringify(signals);
+    if (key !== lastUpdate) {
+      lastUpdate = key;
+      gtag('consent', 'update', signals);
+    }
+  }
 
   if (!document.getElementById(GTAG_SCRIPT_ID)) {
     gtag('js', new Date());
     const script = document.createElement('script');
     script.id = GTAG_SCRIPT_ID;
     script.async = true;
-    script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(
-      consent?.ads ? GOOGLE_ADS_ID : GA_MEASUREMENT_ID,
-    )}`;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GOOGLE_ADS_ID)}`;
     document.head.appendChild(script);
   }
-  if (consent?.analytics && !configuredIds.has(GA_MEASUREMENT_ID)) {
-    configuredIds.add(GA_MEASUREMENT_ID);
-    gtag('config', GA_MEASUREMENT_ID);
-  }
-  if (consent?.ads && !configuredIds.has(GOOGLE_ADS_ID)) {
-    configuredIds.add(GOOGLE_ADS_ID);
-    gtag('config', GOOGLE_ADS_ID);
+  for (const id of [GOOGLE_ADS_ID, GA_MEASUREMENT_ID]) {
+    if (!configuredIds.has(id)) {
+      configuredIds.add(id);
+      gtag('config', id);
+    }
   }
 }
 
-/** Événement Google Analytics (uniquement si la mesure d'audience est acceptée). */
+/** Événement Google Analytics (la balise applique elle-même le consentement). */
 export function sendAnalyticsEvent(name: string, params: Record<string, unknown> = {}) {
-  if (!readConsent()?.analytics) return;
+  if (typeof window === 'undefined') return;
+  applyGoogleConsent(readConsent());
   gtag('event', name, { ...params, send_to: GA_MEASUREMENT_ID });
 }
 
@@ -119,14 +124,13 @@ export type AdsConversionParams = {
 
 /**
  * Envoie une conversion Google Ads. Renvoie `true` si elle est partie.
- * Ne fait rien si : pas de consentement « Publicité », libellé non configuré, ou doublon.
+ * Ne fait rien si le libellé n'est pas configuré ou si c'est un doublon.
+ * Sans consentement « Publicité », Google reçoit un signal sans cookie ni identifiant.
  */
 export function sendAdsConversion(kind: AdsConversionKind, params: AdsConversionParams = {}): boolean {
   if (typeof window === 'undefined') return false;
   const label = GOOGLE_ADS_CONVERSION_LABELS[kind];
   if (!label) return false;
-  const consent = readConsent();
-  if (!consent?.ads) return false;
 
   const key = params.transactionId || params.dedupeKey;
   if (key) {
@@ -136,7 +140,7 @@ export function sendAdsConversion(kind: AdsConversionKind, params: AdsConversion
   }
 
   // Garantit que la balise est en place même si l'appel précède ConsentScripts.
-  applyGoogleConsent(consent);
+  applyGoogleConsent(readConsent());
   gtag('event', 'conversion', {
     send_to: `${GOOGLE_ADS_ID}/${label}`,
     ...(typeof params.value === 'number' && Number.isFinite(params.value)
@@ -150,6 +154,7 @@ export function sendAdsConversion(kind: AdsConversionKind, params: AdsConversion
 /** Réservé aux tests. */
 export function __resetGoogleTagForTests() {
   defaultConsentSent = false;
+  lastUpdate = '';
   configuredIds.clear();
   sentConversions.clear();
 }
