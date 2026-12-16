@@ -76,6 +76,18 @@ type Payment = {
   stripeAccount?: string | null;
 };
 
+/** Synchro Stripe légère (route dédiée, hors file des Server Actions). `true` = des paiements ont changé. */
+async function runRecentStripeSync(): Promise<boolean> {
+  try {
+    const r = await fetch("/api/admin/stripe-recent-sync", { method: "POST" });
+    if (!r.ok) return false;
+    const body = (await r.json()) as { changed?: boolean };
+    return body.changed === true;
+  } catch {
+    return false;
+  }
+}
+
 export default function FacturationPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<CourseModalityFilter>("tous");
@@ -144,6 +156,15 @@ export default function FacturationPage() {
 
   useEffect(() => {
     loadData();
+    // En arrière-plan : mensualités payées récemment et prélèvements refusés puis
+    // encaissés sont relus chez Stripe. Si quelque chose a changé, la liste se recharge.
+    let cancelled = false;
+    void runRecentStripeSync().then((changed) => {
+      if (changed && !cancelled) void loadData();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleAddManualPayment = async () => {
@@ -239,6 +260,11 @@ export default function FacturationPage() {
       const res = await sendPaymentReminderWithLinkAction(paymentId);
       if (res.success) {
         setPopupMsg({ title: "Relance envoyée !", desc: "L'e-mail de relance contenant le lien de paiement a bien été envoyé.", type: "success" });
+      } else if ((res as { refreshed?: boolean }).refreshed) {
+        // Rien à relancer : Stripe avait déjà encaissé (ou annulé) — le dossier a été mis à jour.
+        setSelectedPayment(null);
+        setPopupMsg({ title: "Dossier mis à jour", desc: res.error || "", type: "success" });
+        await loadData();
       } else {
         setPopupMsg({ title: "Erreur d'envoi", desc: res.error || "Une erreur est survenue.", type: "error" });
       }
@@ -275,7 +301,7 @@ export default function FacturationPage() {
               title="Récupère depuis Stripe les mensualités payées ou refusées manquantes (60 derniers jours)"
             >
               <RefreshCw className={cn("w-4 h-4", isSyncingStripe && "animate-spin")} />
-              <span className="hidden sm:inline">{isSyncingStripe ? "SYNCHRONISATION..." : "SYNCHRONISER STRIPE"}</span>
+              <span className="hidden sm:inline">{isSyncingStripe ? "VÉRIFICATION..." : "ACTUALISER LES PAIEMENTS"}</span>
             </button>
             <UserButton appearance={{ elements: { userButtonAvatarBox: "w-9 h-9 md:w-10 md:h-10 border-2 border-ishes-blue p-[2px]" } }} />
           </div>

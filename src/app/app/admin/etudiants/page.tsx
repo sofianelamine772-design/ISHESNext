@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, Suspense, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { LogOut, LayoutDashboard, Users, BookOpen, Settings, CreditCard, FileText, Search, Mail, Phone, MapPin, Calendar, CheckCircle2, GraduationCap, X, ChevronRight, Download, Plus, Loader2, AlertCircle, History, Terminal, Send, Trash2, ExternalLink } from "lucide-react";
+import { LogOut, LayoutDashboard, Users, BookOpen, Settings, CreditCard, FileText, Search, Mail, Phone, MapPin, Calendar, CheckCircle2, GraduationCap, X, ChevronRight, Download, Plus, Loader2, AlertCircle, History, Terminal, Send, Trash2, ExternalLink, RefreshCw } from "lucide-react";
 import { PaymentSourceBadge } from "@/components/admin/PaymentSourceBadge";
 import { fetchStudentsAction, createStudentManualAction, updateStudentAction, deleteStudentAction, fetchClassesAction, assignStudentToClassAction, fetchPaymentsByStudentAction, sendPaymentReminderAction, fetchStudentBillingDataAction, refreshStudentStripePaymentsAction, addManualSettlePaymentAction, updateInscriptionExpectedAmountAction, deletePaymentAction, fetchUsersLoginsAction, getAdminStripeReceiptUrlAction } from "@/app/actions/students";
 import { isFormationEnseignante } from "@/lib/pricing";
@@ -105,6 +105,9 @@ function EtudiantsContent() {
   
   const [payments, setPayments] = useState<any[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(false);
+  // Bouton « Actualiser les paiements » de la fiche élève
+  const [refreshingStripe, setRefreshingStripe] = useState(false);
+  const [refreshStripeMsg, setRefreshStripeMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Etat pour le règlement manuel du Reste à Payer
   const [settleAmount, setSettleAmount] = useState("");
@@ -246,7 +249,9 @@ function EtudiantsContent() {
         });
 
         setStudents(formatted);
-        if (formatted.length > 0 && !selectedStudentId) {
+        // Réf. (et non l'état capturé) : un rechargement en arrière-plan ne doit
+        // jamais changer le dossier que l'admin a ouvert entre-temps.
+        if (formatted.length > 0 && !selectedStudentIdRef.current) {
           if (studentIdFromUrl) {
             setSelectedStudentId(studentIdFromUrl);
           } else if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
@@ -264,6 +269,24 @@ function EtudiantsContent() {
   useEffect(() => {
     fetchStudents();
   }, [selectedYear]);
+
+  // À l'ouverture de la page, en arrière-plan : mensualités payées récemment et
+  // prélèvements refusés puis encaissés sont relus chez Stripe. Si quelque chose
+  // a changé, la liste se recharge toute seule.
+  // Toujours la version à jour de fetchStudents (année choisie au moment du rechargement).
+  const fetchStudentsRef = useRef(fetchStudents);
+  useEffect(() => {
+    fetchStudentsRef.current = fetchStudents;
+  });
+  useEffect(() => {
+    let cancelled = false;
+    void runRecentStripeSync().then((changed) => {
+      if (changed && !cancelled) void fetchStudentsRef.current();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const fetchStudentPayments = async (studentId: string, opts: { checkStripe?: boolean } = {}) => {
     setLoadingPayments(true);
@@ -309,7 +332,46 @@ function EtudiantsContent() {
     }
   };
 
+  /**
+   * Bouton « Actualiser les paiements » : le site interroge Stripe tout de suite
+   * pour cette famille (mensualité payée absente, prélèvement refusé puis encaissé)
+   * et recharge le dossier.
+   */
+  const handleRefreshStudentPayments = async () => {
+    const studentId = selectedStudentId;
+    if (!studentId || refreshingStripe) return;
+    setRefreshingStripe(true);
+    setRefreshStripeMsg(null);
+    try {
+      const res = await refreshStudentStripePaymentsAction(studentId, { force: true });
+      if (!res.success) {
+        if (selectedStudentIdRef.current === studentId) {
+          setRefreshStripeMsg({ ok: false, text: res.error || "Vérification Stripe impossible. Réessayez dans un instant." });
+        }
+        return;
+      }
+      if (res.changed) await fetchStudents();
+      // L'admin a pu ouvrir un autre dossier entre-temps : ne pas l'écraser.
+      if (selectedStudentIdRef.current !== studentId) return;
+      await fetchStudentPayments(studentId);
+      if (selectedStudentIdRef.current !== studentId) return;
+      setRefreshStripeMsg({
+        ok: true,
+        text: res.changed
+          ? "Paiements mis à jour depuis Stripe."
+          : "Déjà à jour : aucun nouveau paiement chez Stripe.",
+      });
+    } catch {
+      if (selectedStudentIdRef.current === studentId) {
+        setRefreshStripeMsg({ ok: false, text: "Vérification Stripe impossible. Réessayez dans un instant." });
+      }
+    } finally {
+      setRefreshingStripe(false);
+    }
+  };
+
   useEffect(() => {
+    setRefreshStripeMsg(null);
     if (selectedStudentId) {
       fetchStudentPayments(selectedStudentId, { checkStripe: true });
     } else {
@@ -1223,12 +1285,35 @@ function EtudiantsContent() {
 
                   {/* Facturation & Règlements */}
                   <div className="mt-12 md:mt-16 pt-8 md:pt-12 border-t border-gray-100">
-                    <div className="flex items-center gap-3 mb-6">
-                      <div className="w-1 h-4 bg-ishes-blue rounded-full"></div>
-                      <h3 className="text-[10px] md:text-[11px] font-black uppercase tracking-[0.2em] text-ishes-blue flex items-center gap-2">
-                        <CreditCard className="w-4 h-4" /> Facturation & Historique des règlements
-                      </h3>
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                      <div className="flex items-center gap-3">
+                        <div className="w-1 h-4 bg-ishes-blue rounded-full"></div>
+                        <h3 className="text-[10px] md:text-[11px] font-black uppercase tracking-[0.2em] text-ishes-blue flex items-center gap-2">
+                          <CreditCard className="w-4 h-4" /> Facturation & Historique des règlements
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRefreshStudentPayments}
+                        disabled={refreshingStripe}
+                        title="Vérifier chez Stripe si un paiement a été effectué et mettre le dossier à jour"
+                        className="inline-flex items-center gap-2 rounded-xl border border-ishes-blue/20 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-wider text-ishes-blue hover:bg-ishes-blue hover:text-white transition-colors disabled:opacity-60 disabled:cursor-wait"
+                      >
+                        <RefreshCw className={cn("w-3.5 h-3.5", refreshingStripe && "animate-spin")} />
+                        {refreshingStripe ? "Vérification…" : "Actualiser les paiements"}
+                      </button>
                     </div>
+                    {refreshStripeMsg && (
+                      <p
+                        role="status"
+                        className={cn(
+                          "mb-6 rounded-xl px-4 py-2.5 text-[12px] font-bold",
+                          refreshStripeMsg.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600",
+                        )}
+                      >
+                        {refreshStripeMsg.text}
+                      </p>
+                    )}
 
                     {/* Bloc enseignant placé en tête de facturation pour ne pas le manquer */}
                     {!loadingPayments && (billingData.inscriptions || []).some((ins: any) =>
@@ -2265,6 +2350,18 @@ function EtudiantsContent() {
       )}
     </div>
   );
+}
+
+/** Synchro Stripe légère (route dédiée, hors file des Server Actions). `true` = des paiements ont changé. */
+async function runRecentStripeSync(): Promise<boolean> {
+  try {
+    const r = await fetch("/api/admin/stripe-recent-sync", { method: "POST" });
+    if (!r.ok) return false;
+    const body = (await r.json()) as { changed?: boolean };
+    return body.changed === true;
+  } catch {
+    return false;
+  }
 }
 
 export default function EtudiantsPage() {

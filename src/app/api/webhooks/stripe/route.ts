@@ -72,22 +72,45 @@ export async function POST(req: Request) {
       console.log(`[WEBHOOK] invoice ${invoice.id} annulée → ${removed ? 'ligne retirée' : 'rien à retirer'}`);
     }
 
-    // `invoice.paid` n'est traité que pour une facture marquée payée à la main dans
-    // Stripe (hors prélèvement) : dans ce cas Stripe n'envoie pas
-    // `invoice.payment_succeeded`. Pour un prélèvement normal les deux événements
-    // arrivent en même temps : on n'en traite qu'un, pour ne jamais créer de doublon.
-    const invoicePaid =
-      event.type === 'invoice.payment_succeeded' ||
-      (event.type === 'invoice.paid' && (event.data.object as any)?.paid_out_of_band === true);
-    if (invoicePaid || event.type === 'invoice.payment_failed') {
-      const invoice = event.data.object as Stripe.Invoice;
+    // Prélèvement d'une mensualité : réussi (`invoice.payment_succeeded` ou
+    // `invoice.paid`, selon ce que le compte Stripe envoie) ou refusé.
+    // Les deux événements « réussi » peuvent arriver ensemble : l'enregistrement
+    // est idempotent (clé = identifiant de facture), jamais de doublon.
+    const invoiceSuccessEvent =
+      event.type === 'invoice.payment_succeeded' || event.type === 'invoice.paid';
+    if (invoiceSuccessEvent || event.type === 'invoice.payment_failed') {
+      let invoice = event.data.object as Stripe.Invoice;
+      // La facture est relue chez Stripe : on obtient son état du moment (un refus
+      // suivi d'une nouvelle tentative réussie peut arriver dans le désordre) et
+      // un format stable, quelle que soit la version d'API du point de terminaison.
+      try {
+        if (invoice.id) {
+          const fresh = await (stripe as any).invoices.retrieve(invoice.id);
+          if (fresh?.id === invoice.id) invoice = fresh as Stripe.Invoice;
+        }
+      } catch (readErr) {
+        console.warn(`[WEBHOOK] relecture facture ${invoice.id} impossible, données de l'événement utilisées`, readErr);
+      }
+
+      const invoicePaid = invoiceSuccessEvent || invoice.status === 'paid';
       const status = invoicePaid ? 'succeeded' : 'failed';
       const { recordInvoicePayment, removeVoidedInvoicePayment } = await import('@/lib/stripe-invoice-sync');
       const { enforceInstallmentStop } = await import('@/lib/stripe-subscription-stop');
 
-      const rawSub = (invoice as any).subscription;
+      const rawSub =
+        (invoice as any).subscription ?? (invoice as any).parent?.subscription_details?.subscription;
       const subscriptionId =
         typeof rawSub === 'string' ? rawSub : rawSub?.id || null;
+
+      // Refus sur une facture annulée entre-temps : rien n'est dû, rien à afficher.
+      if (status === 'failed' && invoice.status === 'void') {
+        const removed = invoice.id ? await removeVoidedInvoicePayment(invoice.id) : null;
+        if (removed?.etudiantId) {
+          const { syncStudentPaidStatus } = await import('@/app/actions/students');
+          await syncStudentPaidStatus(removed.etudiantId);
+        }
+        return new NextResponse(null, { status: 200 });
+      }
 
       // Échec sur un abonnement déjà soldé (N mensualités payées) : ce
       // prélèvement n'est pas dû. On arrête l'abonnement, on annule la facture,
@@ -128,15 +151,11 @@ export async function POST(req: Request) {
         );
       }
 
+      // Prélèvement refusé : le site n'envoie AUCUN e-mail ni lien de paiement.
+      // Stripe relance seul (nouvelles tentatives + ses propres e-mails). Un lien
+      // de paiement séparé pouvait faire débiter le parent deux fois : une fois
+      // par le lien, une fois par la nouvelle tentative de Stripe.
       if (result.action === 'inserted' || result.action === 'updated') {
-        if (status === 'failed') {
-          try {
-            const { sendPaymentReminderWithLinkAction } = await import('@/app/actions/students');
-            await sendPaymentReminderWithLinkAction(result.paymentId);
-          } catch (mailErr) {
-            console.error('[WEBHOOK reminder error]', mailErr);
-          }
-        }
         const { syncStudentPaidStatus } = await import('@/app/actions/students');
         await syncStudentPaidStatus(result.etudiantId);
       }

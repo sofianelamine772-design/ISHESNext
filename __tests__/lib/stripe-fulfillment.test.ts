@@ -79,6 +79,15 @@ jest.mock('@/lib/mail', () => ({
   sendClassAssignmentEmail: jest.fn().mockResolvedValue({ success: true }),
 }));
 
+const mockSettle = jest.fn();
+jest.mock('@/lib/stripe-invoice-sync', () => ({
+  settleInvoicePaidElsewhere: (...a: unknown[]) => mockSettle(...a),
+}));
+const mockLogSystemError = jest.fn().mockResolvedValue(undefined);
+jest.mock('@/lib/error-logger', () => ({
+  logSystemError: (...a: unknown[]) => mockLogSystemError(...a),
+}));
+
 const { fulfillCheckoutSession } = require('@/lib/stripe-checkout-fulfillment') as typeof import('@/lib/stripe-checkout-fulfillment');
 
 function resetDb() {
@@ -285,5 +294,85 @@ describe('fulfillCheckoutSession', () => {
     });
     // aucune classe « Session » supplémentaire créée au passage
     expect(table('classes').filter((c) => c.formation_id === 'f_memo')).toHaveLength(1);
+  });
+});
+
+
+describe('ancien lien « Régulariser mon paiement » (paiement séparé)', () => {
+  const regul = (id = 'cs_regul_1') =>
+    session(
+      { id, amount_total: 9100, customer_details: { email: 'parent@example.com' } },
+      { type: 'regularisation', clerkUserId: 'e1', originalPaymentId: 'p_fail', stripe_account: 'distanciel' },
+    );
+  const seed = () => {
+    table('etudiants').push({ id: 'e1', email: 'parent@example.com' });
+    table('paiements').push({
+      id: 'p_fail', etudiant_id: 'e1', inscription_id: 'i1', stripe_session_id: 'in_mois3', stripe_account: 'distanciel',
+      status: 'failed', amount: 91, currency: 'EUR', error_message: 'Refusé',
+    });
+  };
+
+  it('mensualité encore impayée chez Stripe → facture marquée payée (Stripe ne la reprélèvera pas), ligne réglée', async () => {
+    seed();
+    mockSettle.mockResolvedValue({ outcome: 'marked_paid', account: 'distanciel' });
+    const res = await fulfillCheckoutSession({ session: regul(), stripeAccount: 'distanciel' });
+    expect(res.ok).toBe(true);
+    expect(mockSettle).toHaveBeenCalledWith('in_mois3', 'distanciel');
+    const rows = table('paiements');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: 'p_fail', stripe_session_id: 'in_mois3', status: 'succeeded' });
+    expect(mockLogSystemError).not.toHaveBeenCalled();
+  });
+
+  it('Stripe avait déjà prélevé la mensualité → paiement en trop enregistré à part et signalé (remboursement)', async () => {
+    seed();
+    mockSettle.mockResolvedValue({ outcome: 'already_paid', account: 'distanciel' });
+    await fulfillCheckoutSession({ session: regul(), stripeAccount: 'distanciel' });
+    const rows = table('paiements');
+    expect(rows.find((r) => r.id === 'p_fail')).toMatchObject({ stripe_session_id: 'in_mois3', status: 'succeeded' });
+    const extra = rows.find((r) => r.stripe_session_id === 'cs_regul_1');
+    expect(extra).toMatchObject({ status: 'succeeded', amount: 91, etudiant_id: 'e1' });
+    expect(String(extra!.error_message)).toContain('à rembourser');
+    expect(mockLogSystemError).toHaveBeenCalledTimes(1);
+  });
+
+  it('événement Stripe rejoué → rien en double', async () => {
+    seed();
+    mockSettle.mockResolvedValue({ outcome: 'already_paid', account: 'distanciel' });
+    await fulfillCheckoutSession({ session: regul(), stripeAccount: 'distanciel' });
+    await fulfillCheckoutSession({ session: regul(), stripeAccount: 'distanciel' });
+    expect(table('paiements').filter((r) => r.stripe_session_id === 'cs_regul_1')).toHaveLength(1);
+    expect(mockSettle).toHaveBeenCalledTimes(1);
+  });
+
+  it('ligne d’origine hors abonnement (pas de facture in_) → comportement inchangé', async () => {
+    table('etudiants').push({ id: 'e1', email: 'parent@example.com' });
+    table('paiements').push({ id: 'p_fail', etudiant_id: 'e1', stripe_session_id: 'cs_ancien', status: 'failed', amount: 91 });
+    await fulfillCheckoutSession({ session: regul(), stripeAccount: 'distanciel' });
+    expect(mockSettle).not.toHaveBeenCalled();
+    expect(table('paiements')[0]).toMatchObject({ stripe_session_id: 'cs_regul_1', status: 'succeeded' });
+  });
+
+  it('le statut « payé / partiel » de la famille est recalculé (plus de « payé » forcé)', async () => {
+    seed();
+    table('inscriptions').push({ id: 'i1', etudiant_id: 'e1', status: 'valide', paid_status: 'partiel' });
+    mockSettle.mockResolvedValue({ outcome: 'marked_paid', account: 'distanciel' });
+    const { syncStudentPaidStatus } = require('@/app/actions/students');
+    await fulfillCheckoutSession({ session: regul(), stripeAccount: 'distanciel' });
+    expect(syncStudentPaidStatus).toHaveBeenCalledWith('e1');
+    expect(table('inscriptions')[0].paid_status).toBe('partiel');
+  });
+});
+
+describe('montant dû figé', () => {
+  it('paiement sans montant transmis → tarif du jour figé sur l’inscription', async () => {
+    const s = session({}, {});
+    delete s.metadata.expected_amount;
+    await fulfillCheckoutSession({ session: s, stripeAccount: 'distanciel' });
+    const ins = table('inscriptions')[0];
+    expect(ins.expected_amount).toBe(649);
+    // Baisse de prix plus tard : l'inscription garde 649 €.
+    table('formations').find((f) => f.id === 'f_tajwid')!.price = 549;
+    expect(table('inscriptions')[0].expected_amount).toBe(649);
   });
 });

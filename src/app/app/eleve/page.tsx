@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { GraduationCap, ArrowRight, Smartphone, Share, PlusSquare, FileText, Download, Loader2, X, AlertCircle, BookOpen, Users, Calendar, MonitorDown, CreditCard, CheckCircle, Clock, Sparkles } from "lucide-react";
+import { GraduationCap, ArrowRight, Smartphone, Share, PlusSquare, FileText, Download, Loader2, X, AlertCircle, BookOpen, Users, Calendar, MonitorDown, CreditCard, CheckCircle, Clock, Sparkles, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
@@ -38,6 +38,10 @@ export default function EleveDashboard() {
     promoDiscountEuros: null as number | null,
   });
   const [loadingReceiptId, setLoadingReceiptId] = useState<string | null>(null);
+  // Bouton « Actualiser les paiements »
+  const [refreshingPayments, setRefreshingPayments] = useState(false);
+  const [refreshPaymentsMsg, setRefreshPaymentsMsg] = useState<{ ok: boolean; text: string; childId: string } | null>(null);
+  const [billingReloadKey, setBillingReloadKey] = useState(0);
 
   // PWA Install
   const [installPrompt, setInstallPrompt] = useState<any>(null);
@@ -119,7 +123,38 @@ export default function EleveDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [activeChildId]);
+  }, [activeChildId, billingReloadKey]);
+
+  /**
+   * Bouton « Actualiser les paiements » : le site interroge Stripe tout de suite
+   * (mensualité payée pas encore affichée, prélèvement refusé puis encaissé),
+   * met la base à jour, puis recharge les paiements affichés.
+   */
+  const handleRefreshPayments = async () => {
+    const childId = activeChildId;
+    if (!childId || refreshingPayments) return;
+    setRefreshingPayments(true);
+    setRefreshPaymentsMsg(null);
+    try {
+      const res = await refreshStudentStripePaymentsAction(childId, { force: true });
+      if (!res.success) {
+        setRefreshPaymentsMsg({ ok: false, childId, text: res.error || "Vérification impossible pour le moment. Réessayez dans un instant." });
+        return;
+      }
+      setBillingReloadKey((k) => k + 1);
+      setRefreshPaymentsMsg({
+        ok: true,
+        childId,
+        text: res.changed
+          ? "Vos paiements ont été mis à jour."
+          : "Tout est à jour : aucun nouveau paiement à afficher.",
+      });
+    } catch {
+      setRefreshPaymentsMsg({ ok: false, childId, text: "Vérification impossible pour le moment. Réessayez dans un instant." });
+    } finally {
+      setRefreshingPayments(false);
+    }
+  };
 
   // Capture the PWA install prompt event
   useEffect(() => {
@@ -810,10 +845,31 @@ export default function EleveDashboard() {
 
                 {/* Payments Timeline & History */}
                 <div className="bg-white rounded-[2.5rem] p-8 md:p-10 border border-gray-100 shadow-sm">
-                  <div className="flex items-center gap-3 mb-8">
-                    <div className="w-1.5 h-6 bg-[#0F172A] rounded-full"></div>
-                    <h3 className="text-xs font-black uppercase tracking-[0.2em] text-gray-400">Historique des Règlements</h3>
+                  <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+                    <div className="flex items-center gap-3">
+                      <div className="w-1.5 h-6 bg-[#0F172A] rounded-full"></div>
+                      <h3 className="text-xs font-black uppercase tracking-[0.2em] text-gray-400">Historique des Règlements</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRefreshPayments}
+                      disabled={refreshingPayments || !activeChildId}
+                      title="Vérifier si un paiement a été effectué et mettre l'affichage à jour"
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#0F172A] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white hover:bg-ishes-blue transition-colors disabled:opacity-60 disabled:cursor-wait"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${refreshingPayments ? 'animate-spin' : ''}`} />
+                      {refreshingPayments ? 'Vérification…' : 'Actualiser les paiements'}
+                    </button>
                   </div>
+                  {/* Le message concerne l'élève pour lequel le bouton a été cliqué. */}
+                  {refreshPaymentsMsg && refreshPaymentsMsg.childId === activeChildId && (
+                    <p
+                      role="status"
+                      className={`mb-6 rounded-2xl px-5 py-3 text-sm font-bold ${refreshPaymentsMsg.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}
+                    >
+                      {refreshPaymentsMsg.text}
+                    </p>
+                  )}
 
                   {loadingPayments ? (
                     <div className="flex justify-center py-10"><Loader2 className="w-8 h-8 text-[#0F172A] animate-spin" /></div>

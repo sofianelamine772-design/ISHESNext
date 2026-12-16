@@ -196,14 +196,26 @@ export async function refreshFamilyStripePayments(
 const lastRefreshAt = new Map<string, number>();
 export const FAMILY_REFRESH_MIN_INTERVAL_MS = 2 * 60 * 1000;
 
-export function shouldRefreshFamilyNow(key: string, now = Date.now()): boolean {
+/** Intervalle minimal quand la vérification est demandée par un clic (bouton « Actualiser »). */
+export const FAMILY_REFRESH_MANUAL_MIN_INTERVAL_MS = 10 * 1000;
+
+export function shouldRefreshFamilyNow(
+  key: string,
+  now = Date.now(),
+  minIntervalMs = FAMILY_REFRESH_MIN_INTERVAL_MS,
+): boolean {
   const last = lastRefreshAt.get(key);
-  if (last && now - last < FAMILY_REFRESH_MIN_INTERVAL_MS) return false;
+  if (last && now - last < minIntervalMs) return false;
   lastRefreshAt.set(key, now);
   if (lastRefreshAt.size > 2000) {
     for (const [k, t] of lastRefreshAt) if (now - t > FAMILY_REFRESH_MIN_INTERVAL_MS) lastRefreshAt.delete(k);
   }
   return true;
+}
+
+/** Rend le créneau anti-rafale quand la vérification n'a pas abouti (Stripe injoignable). */
+export function releaseFamilyRefresh(key: string) {
+  lastRefreshAt.delete(key);
 }
 
 export function __resetFamilyRefreshThrottleForTests() {

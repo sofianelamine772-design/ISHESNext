@@ -131,8 +131,22 @@ async function upsertInscription(params: {
   academicYear: string;
   expectedAmount?: number;
 }): Promise<string | null> {
-  const { studentId, formationUuid, academicYear, expectedAmount } = params;
+  const { studentId, formationUuid, academicYear } = params;
+  let expectedAmount = params.expectedAmount;
   let resolvedClassId = params.classId;
+
+  // Montant dû figé au moment du paiement. Sans montant transmis par le paiement
+  // (anciens liens), on fige le tarif du jour : une baisse de prix plus tard ne
+  // modifiera jamais ce qui est dû pour cette inscription.
+  if (expectedAmount === undefined) {
+    const { data: formation } = await supabaseAdmin
+      .from('formations')
+      .select('price')
+      .eq('id', formationUuid)
+      .maybeSingle();
+    const price = Number(formation?.price);
+    if (Number.isFinite(price) && price > 0) expectedAmount = price;
+  }
 
   if (!resolvedClassId) {
     const { data: activeClasses } = await supabaseAdmin
@@ -194,7 +208,7 @@ async function upsertInscription(params: {
 
   const { data: existing } = await supabaseAdmin
     .from('inscriptions')
-    .select('id')
+    .select('id, expected_amount')
     .eq('etudiant_id', studentId)
     .eq('formation_id', formationUuid)
     .eq('academic_year', academicYear)
@@ -206,7 +220,11 @@ async function upsertInscription(params: {
       status: targetStatus,
       paid_status: 'paye',
     };
-    if (expectedAmount !== undefined) updatePayload.expected_amount = expectedAmount;
+    // Montant venant du paiement : il fait foi. Tarif du jour : seulement s'il n'y en a pas déjà un.
+    if (params.expectedAmount !== undefined) updatePayload.expected_amount = params.expectedAmount;
+    else if (expectedAmount !== undefined && (existing as { expected_amount?: unknown }).expected_amount == null) {
+      updatePayload.expected_amount = expectedAmount;
+    }
     await supabaseAdmin.from('inscriptions').update(updatePayload).eq('id', existing.id);
     return existing.id;
   }
@@ -246,6 +264,89 @@ async function scheduleClassAssignmentEmail(
   } catch (err) {
     console.error('[fulfillment] WhatsApp email error:', err);
   }
+}
+
+/**
+ * Paiement reçu par un ANCIEN lien « Régulariser mon paiement » (paiement séparé).
+ * Si la ligne d'origine est une mensualité d'abonnement (`in_…`), la facture
+ * Stripe est marquée payée hors Stripe pour qu'elle ne soit JAMAIS prélevée en
+ * plus. Si Stripe l'avait déjà encaissée, le double paiement est enregistré et
+ * signalé à l'administration (remboursement à faire).
+ */
+async function settleRegularisation(params: {
+  session: Stripe.Checkout.Session;
+  stripeAccount: StripeAccountId;
+  originalPaymentId: string;
+  studentId: string;
+}) {
+  const { session, stripeAccount, originalPaymentId, studentId } = params;
+  const { data: original } = await supabaseAdmin
+    .from('paiements')
+    .select('id, etudiant_id, inscription_id, stripe_session_id, stripe_account, status, currency')
+    .eq('id', originalPaymentId)
+    .maybeSingle();
+  const originalRef = String(original?.stripe_session_id || '');
+  const paidAmount = (session.amount_total || 0) / 100;
+
+  if (!original || !originalRef.startsWith('in_')) {
+    await supabaseAdmin
+      .from('paiements')
+      .update({ status: 'succeeded', stripe_session_id: session.id, error_message: null })
+      .eq('id', originalPaymentId);
+    return;
+  }
+
+  // Déjà enregistré (événement Stripe rejoué) : rien à refaire.
+  const { data: already } = await supabaseAdmin.from('paiements').select('id').eq('stripe_session_id', session.id).limit(1);
+  if (already && already.length > 0) return;
+
+  const { settleInvoicePaidElsewhere } = await import('@/lib/stripe-invoice-sync');
+  let outcome: Awaited<ReturnType<typeof settleInvoicePaidElsewhere>>['outcome'] = 'missing';
+  try {
+    const preferred: StripeAccountId = original.stripe_account === 'presentiel' ? 'presentiel' : original.stripe_account === 'distanciel' ? 'distanciel' : stripeAccount;
+    outcome = (await settleInvoicePaidElsewhere(originalRef, preferred)).outcome;
+  } catch (err) {
+    console.error('[fulfillment] regularisation : facture non marquée payée', originalRef, err);
+    const { logSystemError } = await import('@/lib/error-logger');
+    await logSystemError(
+      'Régularisation Stripe',
+      new Error(`Facture ${originalRef} réglée par ${session.id} mais pas marquée payée chez Stripe : à marquer « payée hors Stripe » pour éviter un 2e prélèvement.`),
+    );
+  }
+
+  if (outcome === 'already_paid' || outcome === 'void') {
+    // Stripe avait déjà prélevé cette mensualité (ou la facture a été annulée car
+    // plus due) : le paiement par lien est en trop. Il est enregistré à part
+    // (visible dans le dossier) et signalé pour remboursement.
+    if (outcome === 'already_paid') {
+      await supabaseAdmin.from('paiements').update({ status: 'succeeded', error_message: null }).eq('id', original.id);
+    }
+    const why = outcome === 'already_paid'
+      ? `la mensualité ${originalRef} avait déjà été prélevée par Stripe`
+      : `la facture ${originalRef} avait été annulée (plus due)`;
+    await insertPaiementWithStripeAccount({
+      inscription_id: original.inscription_id || null,
+      etudiant_id: original.etudiant_id || studentId,
+      stripe_session_id: session.id,
+      amount: paidAmount,
+      currency: String(session.currency || original.currency || 'eur').toUpperCase(),
+      status: 'succeeded',
+      error_message: `Paiement en trop : ${why} — à rembourser.`,
+      stripe_account: stripeAccount,
+    });
+    const { logSystemError } = await import('@/lib/error-logger');
+    await logSystemError(
+      'Régularisation Stripe',
+      new Error(`Paiement en trop : ${why}, et le parent a aussi payé par le lien ${session.id} (${paidAmount} €). Rembourser ${session.id}.`),
+    );
+    return;
+  }
+
+  // Facture marquée payée hors Stripe (ou introuvable) : la ligne d'origine est réglée.
+  await supabaseAdmin
+    .from('paiements')
+    .update({ status: 'succeeded', error_message: `Réglé par lien de régularisation (${session.id})` })
+    .eq('id', original.id);
 }
 
 export type FulfillCheckoutResult = {
@@ -306,31 +407,26 @@ export async function fulfillCheckoutSession(params: {
         .eq('id', studentId)
         .maybeSingle();
 
+      const originalPaymentId = session.metadata?.originalPaymentId;
+      if (originalPaymentId) {
+        await settleRegularisation({ session, stripeAccount, originalPaymentId, studentId });
+      }
+
+      // Statut « payé / partiel » recalculé pour toute la famille à partir des
+      // montants réels (une mensualité régularisée ne solde pas toute l'année).
       if (student?.email) {
         const baseEmail = getBaseEmail(student.email);
         const { data: familyMembers } = await supabaseAdmin
           .from('etudiants')
           .select('id')
           .eq('email', baseEmail);
-
-        if (familyMembers && familyMembers.length > 0) {
-          await supabaseAdmin
-            .from('inscriptions')
-            .update({ paid_status: 'paye' })
-            .in(
-              'etudiant_id',
-              familyMembers.map((m) => m.id),
-            )
-            .eq('status', 'valide');
+        const ids = Array.from(new Set([studentId, ...(familyMembers || []).map((m) => m.id)]));
+        try {
+          const { syncStudentPaidStatus } = await import('@/app/actions/students');
+          for (const id of ids) await syncStudentPaidStatus(id);
+        } catch (err) {
+          console.error('[fulfillment] regularisation paid status', err);
         }
-      }
-
-      const originalPaymentId = session.metadata?.originalPaymentId;
-      if (originalPaymentId) {
-        await supabaseAdmin
-          .from('paiements')
-          .update({ status: 'succeeded', stripe_session_id: session.id })
-          .eq('id', originalPaymentId);
       }
     }
     return {

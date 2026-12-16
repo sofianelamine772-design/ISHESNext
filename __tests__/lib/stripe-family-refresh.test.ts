@@ -42,8 +42,10 @@ jest.mock('@/lib/paiements-insert', () => ({
 jest.mock('@/lib/stripe-checkout-fulfillment', () => ({ getBaseEmail: (e: string) => e.toLowerCase() }));
 
 import {
+  FAMILY_REFRESH_MANUAL_MIN_INTERVAL_MS,
   FAMILY_REFRESH_MIN_INTERVAL_MS,
   __resetFamilyRefreshThrottleForTests,
+  releaseFamilyRefresh,
   refreshFamilyStripePayments,
   shouldRefreshFamilyNow,
   type FamilyRefreshStripe,
@@ -187,5 +189,13 @@ describe('rafraîchissement Stripe d’une famille', () => {
     expect(shouldRefreshFamilyNow('fam', 1_000_000 + 30_000)).toBe(false);
     expect(shouldRefreshFamilyNow('autre', 1_000_000 + 30_000)).toBe(true);
     expect(shouldRefreshFamilyNow('fam', 1_000_000 + FAMILY_REFRESH_MIN_INTERVAL_MS + 1)).toBe(true);
+  });
+  it('clic « Actualiser » : intervalle court ; vérification ratée → créneau rendu', () => {
+    expect(shouldRefreshFamilyNow('clic', 2_000_000, FAMILY_REFRESH_MANUAL_MIN_INTERVAL_MS)).toBe(true);
+    expect(shouldRefreshFamilyNow('clic', 2_000_000 + 3_000, FAMILY_REFRESH_MANUAL_MIN_INTERVAL_MS)).toBe(false);
+    expect(shouldRefreshFamilyNow('clic', 2_000_000 + FAMILY_REFRESH_MANUAL_MIN_INTERVAL_MS + 1, FAMILY_REFRESH_MANUAL_MIN_INTERVAL_MS)).toBe(true);
+    // Stripe injoignable : le créneau est rendu, le clic suivant revérifie vraiment.
+    releaseFamilyRefresh('clic');
+    expect(shouldRefreshFamilyNow('clic', 2_000_000 + FAMILY_REFRESH_MANUAL_MIN_INTERVAL_MS + 2, FAMILY_REFRESH_MANUAL_MIN_INTERVAL_MS)).toBe(true);
   });
 });

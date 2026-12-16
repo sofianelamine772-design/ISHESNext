@@ -24,6 +24,19 @@ function idOf(value: unknown): string | null {
 }
 
 /**
+ * Abonnement d'une facture, quelle que soit la version de l'API Stripe :
+ * anciennes versions → `invoice.subscription` ; versions récentes (2025+) →
+ * `invoice.parent.subscription_details.subscription`.
+ */
+export function invoiceSubscriptionId(invoice: unknown): string | null {
+  const inv = invoice as {
+    subscription?: unknown;
+    parent?: { subscription_details?: { subscription?: unknown } | null } | null;
+  } | null;
+  return idOf(inv?.subscription) || idOf(inv?.parent?.subscription_details?.subscription) || null;
+}
+
+/**
  * Retrouve l'élève (payeur) d'une facture Stripe.
  * 1. Email de la facture  2. Email du client Stripe  3. Paiement initial (checkout) de l'abonnement
  */
@@ -56,7 +69,7 @@ export async function resolveStudentForInvoice(
   }
 
   // Fallback : l'abonnement vient d'une session checkout déjà enregistrée en base
-  const subscriptionId = idOf((invoice as any).subscription);
+  const subscriptionId = invoiceSubscriptionId(invoice);
   if (subscriptionId) {
     try {
       const sessions = await stripe.checkout.sessions.list({ subscription: subscriptionId, limit: 5 });
@@ -84,11 +97,9 @@ export async function resolveStudentForInvoice(
 export function shouldRecordSubscriptionInvoice(invoice: {
   billing_reason?: string | null;
   subscription?: string | { id?: string } | null;
+  parent?: unknown;
 }): { ok: true } | { ok: false; reason: string } {
-  const subscriptionId =
-    typeof invoice.subscription === 'string'
-      ? invoice.subscription
-      : invoice.subscription?.id || null;
+  const subscriptionId = invoiceSubscriptionId(invoice);
   if (!subscriptionId) {
     return {
       ok: false,
@@ -183,6 +194,26 @@ export async function recordInvoicePayment(params: {
   });
   if (error || !inserted?.id) throw error || new Error('Insert paiement échoué');
 
+  // Deux traitements simultanés de la même facture (webhook + synchronisation,
+  // ou deux événements Stripe au même instant) peuvent chacun insérer une ligne.
+  // Chaque traitement relit TOUTES les lignes de la facture et n'en garde qu'une,
+  // choisie de façon identique par tous (« réglé » d'abord, puis plus petit id) :
+  // le dernier à relire voit tout et supprime le surplus, quel que soit l'ordre.
+  const { data: twins } = await supabaseAdmin
+    .from('paiements')
+    .select('id, etudiant_id, status')
+    .eq('stripe_session_id', invoice.id)
+    .order('id', { ascending: true });
+  if (twins && twins.length > 1) {
+    const keep = twins.find((t: { status?: string }) => t.status === 'succeeded') || twins[0];
+    for (const t of twins) {
+      if (t.id !== keep.id) await supabaseAdmin.from('paiements').delete().eq('id', t.id);
+    }
+    if (keep.id !== inserted.id) {
+      return { action: 'unchanged', paymentId: keep.id, etudiantId: keep.etudiant_id || etudiantId };
+    }
+  }
+
   return { action: 'inserted', paymentId: inserted.id, etudiantId };
 }
 
@@ -230,6 +261,34 @@ export async function removeVoidedInvoicePayment(
   return { etudiantId: failed[0].etudiant_id };
 }
 
+export type SettleElsewhereOutcome = 'marked_paid' | 'already_paid' | 'void' | 'missing';
+
+/**
+ * Une mensualité refusée vient d'être réglée AILLEURS (ancien lien de
+ * régularisation = paiement Checkout séparé). Pour que Stripe ne la prélève pas
+ * une seconde fois, la facture d'origine est marquée « payée hors Stripe » :
+ * Stripe arrête ses nouvelles tentatives et la compte comme mensualité réglée.
+ *  - `already_paid` : Stripe l'avait déjà encaissée → le parent a payé deux fois ;
+ *  - `void` : facture annulée, plus rien n'était dû ;
+ *  - `missing` : facture introuvable sur les comptes configurés.
+ */
+export async function settleInvoicePaidElsewhere(
+  invoiceId: string,
+  preferredAccount: StripeAccountId,
+): Promise<{ outcome: SettleElsewhereOutcome; account: StripeAccountId | null }> {
+  const accounts = configuredStripeAccounts();
+  const order = [preferredAccount, ...accounts.filter((a) => a !== preferredAccount)].filter((a) => accounts.includes(a));
+  for (const account of order) {
+    const invoice = await retrieveInvoiceOrNull(invoiceId, account);
+    if (!invoice) continue;
+    if (invoice.status === 'paid') return { outcome: 'already_paid', account };
+    if (invoice.status === 'void') return { outcome: 'void', account };
+    await getStripeClient(account, { legacyApi: true }).invoices.pay(invoiceId, { paid_out_of_band: true });
+    return { outcome: 'marked_paid', account };
+  }
+  return { outcome: 'missing', account: null };
+}
+
 /** Comptes Stripe utilisables (Présentiel seulement s'il est configuré). */
 export function configuredStripeAccounts(): StripeAccountId[] {
   return isPresentielStripeConfigured() ? ['distanciel', 'presentiel'] : ['distanciel'];
@@ -269,6 +328,12 @@ export async function reconcileFailedInvoicePayments(
   accounts: StripeAccountId[],
   /** Limite la relecture à ces élèves (une famille). Sans filtre : toute la base. */
   onlyStudentIds?: string[],
+  opts: {
+    /** Seulement les lignes « échoué » créées depuis cette date (ISO). */
+    sinceIso?: string;
+    /** Factures relues en parallèle (1 = une par une). */
+    concurrency?: number;
+  } = {},
 ): Promise<{ fixed: number; removed: number; touched: string[]; errors: { invoiceId: string; message: string }[] }> {
   const out = { fixed: 0, removed: 0, touched: [] as string[], errors: [] as { invoiceId: string; message: string }[] };
   if (onlyStudentIds && onlyStudentIds.length === 0) return out;
@@ -278,13 +343,14 @@ export async function reconcileFailedInvoicePayments(
     .eq('status', 'failed')
     .like('stripe_session_id', 'in_%');
   if (onlyStudentIds) query = query.in('etudiant_id', onlyStudentIds);
+  if (opts.sinceIso) query = query.gte('created_at', opts.sinceIso);
   const { data: rows, error } = await query;
   if (error) {
     out.errors.push({ invoiceId: 'paiements', message: error.message });
     return out;
   }
   const touched = new Set<string>();
-  for (const row of rows || []) {
+  const handleRow = async (row: any) => {
     const invoiceId = String(row.stripe_session_id);
     const preferred: StripeAccountId = row.stripe_account === 'presentiel' ? 'presentiel' : 'distanciel';
     const order = [preferred, ...accounts.filter((a) => a !== preferred)].filter((a) => accounts.includes(a));
@@ -294,7 +360,7 @@ export async function reconcileFailedInvoicePayments(
         invoice = await retrieve(invoiceId, account);
         if (invoice) break;
       }
-      if (!invoice) continue;
+      if (!invoice) return;
       if (invoice.status === 'paid') {
         const update: Record<string, unknown> = { status: 'succeeded', error_message: null };
         if (invoice.amount_paid > 0) update.amount = invoice.amount_paid / 100;
@@ -311,9 +377,94 @@ export async function reconcileFailedInvoicePayments(
     } catch (err: any) {
       out.errors.push({ invoiceId, message: err?.message || String(err) });
     }
+  };
+  const list = rows || [];
+  const batch = Math.max(1, Math.floor(opts.concurrency || 1));
+  for (let i = 0; i < list.length; i += batch) {
+    await Promise.all(list.slice(i, i + batch).map(handleRow));
   }
   out.touched = [...touched];
   return out;
+}
+
+export type RecentPaidSyncReport = {
+  inserted: number;
+  updated: number;
+  /** Lignes « échoué » corrigées ou retirées après relecture de leur facture. */
+  reconciledFailed: number;
+  touchedStudents: string[];
+  errors: string[];
+};
+
+/**
+ * Synchronisation légère, pensée pour tourner souvent (ouverture d'un écran admin) :
+ *  - les factures d'abonnement PAYÉES des derniers jours absentes de la base sont
+ *    ajoutées (ou leur ligne « échoué » passe en « réglé ») ;
+ *  - toutes les lignes « échoué » sont relues chez Stripe, quel que soit leur âge
+ *    (prélèvement passé à la 2ᵉ tentative).
+ * Ne touche pas aux abonnements (arrêt après N mensualités : tâche de nuit).
+ */
+export async function syncRecentPaidInvoices(days = 7): Promise<RecentPaidSyncReport> {
+  const report: RecentPaidSyncReport = { inserted: 0, updated: 0, reconciledFailed: 0, touchedStudents: [], errors: [] };
+  const touched = new Set<string>();
+  const accounts = configuredStripeAccounts();
+  const since = Math.floor(Date.now() / 1000) - days * 86400;
+
+  for (const account of accounts) {
+    try {
+      const stripe = getStripeClient(account, { legacyApi: true });
+      const paid: Stripe.Invoice[] = [];
+      for await (const invoice of stripe.invoices.list({ status: 'paid', created: { gte: since }, limit: 100 })) {
+        if (invoice.id && shouldRecordSubscriptionInvoice(invoice).ok) paid.push(invoice);
+        if (paid.length >= 1000) break;
+      }
+      if (paid.length === 0) continue;
+
+      // Une seule lecture en base : quelles factures sont déjà « réglé » ?
+      const done = new Set<string>();
+      const ids = paid.map((i) => i.id!);
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data, error } = await supabaseAdmin
+          .from('paiements')
+          .select('stripe_session_id, status')
+          .in('stripe_session_id', ids.slice(i, i + 200));
+        if (error) throw error;
+        for (const r of data || []) if (r.status === 'succeeded') done.add(String(r.stripe_session_id));
+      }
+
+      for (const invoice of paid) {
+        if (done.has(invoice.id!)) continue;
+        try {
+          const res = await recordInvoicePayment({ stripe, invoice, status: 'succeeded', stripeAccount: account });
+          if (res.action === 'inserted') report.inserted++;
+          if (res.action === 'updated') report.updated++;
+          if (res.action === 'inserted' || res.action === 'updated') touched.add(res.etudiantId);
+        } catch (err: any) {
+          report.errors.push(`${invoice.id}: ${err?.message || err}`);
+        }
+      }
+    } catch (err: any) {
+      report.errors.push(`${account}: ${err?.message || err}`);
+    }
+  }
+
+  try {
+    // Échecs des 90 derniers jours (Stripe ne retente jamais au-delà), 5 à la fois.
+    // La tâche de nuit, elle, relit tous les échecs quel que soit leur âge.
+    const sinceIso = new Date(Date.now() - 90 * 86400 * 1000).toISOString();
+    const rec = await reconcileFailedInvoicePayments(retrieveInvoiceOrNull, accounts, undefined, {
+      sinceIso,
+      concurrency: 5,
+    });
+    report.reconciledFailed = rec.fixed + rec.removed;
+    rec.touched.forEach((id) => touched.add(id));
+    rec.errors.forEach((e) => report.errors.push(`${e.invoiceId}: ${e.message}`));
+  } catch (err: any) {
+    report.errors.push(`échecs: ${err?.message || err}`);
+  }
+
+  report.touchedStudents = [...touched];
+  return report;
 }
 
 /** Relit les factures Stripe récentes (tous comptes) et comble les paiements manquants en base. */
@@ -347,8 +498,7 @@ export async function syncStripeInvoices(days = 60): Promise<StripeSyncReport> {
 
     for await (const invoice of stripe.invoices.list({ created: { gte: since }, limit: 100 })) {
       report.scanned++;
-      const rawSub = (invoice as any).subscription;
-      const subscriptionId = typeof rawSub === 'string' ? rawSub : rawSub?.id || null;
+      const subscriptionId = invoiceSubscriptionId(invoice);
       if (subscriptionId) {
         const stop = await checkStop(subscriptionId);
         if (stop?.action === 'cancelled' && stop.voidedInvoiceIds.includes(invoice.id!)) {

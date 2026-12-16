@@ -178,7 +178,9 @@ export async function registerStudentAction(formData: {
             formation_id: formation!.id,
             class_id: dbClassId,
             status: 'en_attente_daffectation',
-            academic_year: getCurrentAcademicYear()
+            academic_year: getCurrentAcademicYear(),
+            // Prix figé à l'inscription : une baisse de tarif plus tard ne change pas ce qui est dû.
+            expected_amount: Number(formation!.price) || null,
           });
         if (insError) throw insError;
       }
@@ -1645,8 +1647,18 @@ export async function exportAllStudentsDataAction() {
   }
 }
 
+/**
+ * Relance de paiement envoyée À LA MAIN par un administrateur (page Facturation).
+ * Le site n'envoie plus aucune relance automatique : Stripe s'en charge seul.
+ */
 export async function sendPaymentReminderWithLinkAction(paymentId: string) {
   try {
+    const adminUser = await currentUser();
+    const adminEmail = adminUser?.primaryEmailAddress?.emailAddress || adminUser?.emailAddresses?.[0]?.emailAddress || '';
+    if (!adminEmail || !isAdminEmail(adminEmail)) {
+      return { success: false, error: 'Accès réservé aux administrateurs.' };
+    }
+
     const { data: paiement } = await supabaseAdmin.from('paiements').select('*, etudiants(*)').eq('id', paymentId).single();
     if (!paiement) return { success: false, error: "Paiement introuvable" };
 
@@ -1655,6 +1667,42 @@ export async function sendPaymentReminderWithLinkAction(paymentId: string) {
 
     if (paiement.stripe_session_id?.startsWith('manual_') || student.id.startsWith('manual_')) {
       return { success: false, error: "Relance automatique non autorisée : il s'agit d'une saisie manuelle (pas de Stripe)." };
+    }
+
+    // Prélèvement d'un abonnement (facture Stripe `in_…`) : le lien envoyé est la
+    // page de paiement de CETTE facture chez Stripe, jamais un paiement séparé.
+    // Payer par ce lien solde la facture, donc Stripe ne la retente plus :
+    // le parent ne peut pas être débité deux fois.
+    if (String(paiement.stripe_session_id || '').startsWith('in_')) {
+      const { retrieveInvoiceOrNull, configuredStripeAccounts, removeVoidedInvoicePayment } = await import('@/lib/stripe-invoice-sync');
+      const accounts = configuredStripeAccounts();
+      const preferred = normalizeStoredStripeAccount(paiement.stripe_account);
+      let invoice: Awaited<ReturnType<typeof retrieveInvoiceOrNull>> = null;
+      for (const account of [preferred, ...accounts.filter((a) => a !== preferred)].filter((a) => accounts.includes(a))) {
+        invoice = await retrieveInvoiceOrNull(paiement.stripe_session_id, account);
+        if (invoice) break;
+      }
+      if (!invoice) return { success: false, error: "Facture introuvable chez Stripe : aucune relance envoyée." };
+
+      if (invoice.status === 'paid') {
+        const update: Record<string, unknown> = { status: 'succeeded', error_message: null };
+        if (invoice.amount_paid > 0) update.amount = invoice.amount_paid / 100;
+        await supabaseAdmin.from('paiements').update(update).eq('id', paiement.id);
+        await syncStudentPaidStatus(student.id);
+        return { success: false, refreshed: true, error: "Ce prélèvement a déjà été encaissé par Stripe : le dossier vient d'être mis à jour, aucune relance envoyée." };
+      }
+      if (invoice.status === 'void') {
+        await removeVoidedInvoicePayment(paiement.stripe_session_id);
+        await syncStudentPaidStatus(student.id);
+        return { success: false, refreshed: true, error: "Cette facture a été annulée chez Stripe : elle n'est plus due, aucune relance envoyée." };
+      }
+      const hostedUrl = invoice.hosted_invoice_url;
+      if (!hostedUrl) return { success: false, error: "Stripe ne fournit pas de page de paiement pour cette facture : aucune relance envoyée." };
+
+      const { sendPaymentReminderEmail } = await import('@/lib/mail');
+      const sent = await sendPaymentReminderEmail(student.email, student.first_name || 'Élève', hostedUrl);
+      if (!sent.success) return { success: false, error: String(sent.error) };
+      return { success: true };
     }
 
     const amountInCents = Math.round(parseFloat(paiement.amount) * 100);
@@ -2553,7 +2601,22 @@ export async function updateDistanceSlotTeacherAction(params: {
  */
 export async function refreshStudentStripePaymentsAction(
   studentId: string,
-): Promise<{ success: boolean; changed: boolean; error?: string }> {
+  opts: {
+    /**
+     * Clic sur « Actualiser les paiements » : la vérification Stripe est faite même
+     * si le dossier paraît à jour, avec un anti-rafale court.
+     */
+    force?: boolean;
+  } = {},
+): Promise<{
+  success: boolean;
+  changed: boolean;
+  /** Prélèvements « échoué » passés en « réglé ». */
+  fixed?: number;
+  /** Mensualités payées qui manquaient, ajoutées. */
+  inserted?: number;
+  error?: string;
+}> {
   try {
     if (!studentId) return { success: false, changed: false, error: 'Élève introuvable.' };
     const user = await currentUser();
@@ -2590,12 +2653,26 @@ export async function refreshStudentStripePaymentsAction(
         p.status === 'failed' && String(p.stripe_session_id || '').startsWith('in_'),
     );
     const familyReste = Number(billing.data?.family_reste_a_payer ?? billing.data?.reste_a_payer ?? 0);
-    if (!hasFailedInvoice && familyReste <= 0) return { success: true, changed: false };
+    if (!opts.force && !hasFailedInvoice && familyReste <= 0) return { success: true, changed: false };
 
-    const { refreshFamilyStripePayments, shouldRefreshFamilyNow } = await import('@/lib/stripe-family-refresh');
-    if (!shouldRefreshFamilyNow(familyEmail || studentId)) return { success: true, changed: false };
+    const { refreshFamilyStripePayments, shouldRefreshFamilyNow, releaseFamilyRefresh, FAMILY_REFRESH_MANUAL_MIN_INTERVAL_MS } =
+      await import('@/lib/stripe-family-refresh');
+    const throttleKey = familyEmail || studentId;
+    const allowed = opts.force
+      ? shouldRefreshFamilyNow(throttleKey, Date.now(), FAMILY_REFRESH_MANUAL_MIN_INTERVAL_MS)
+      : shouldRefreshFamilyNow(throttleKey);
+    // Vérifié avec succès il y a un instant : la base est déjà à jour.
+    if (!allowed) return { success: true, changed: false };
 
-    const result = await refreshFamilyStripePayments(familyIds);
+    let result: Awaited<ReturnType<typeof refreshFamilyStripePayments>>;
+    try {
+      result = await refreshFamilyStripePayments(familyIds);
+    } catch (err) {
+      releaseFamilyRefresh(throttleKey);
+      throw err;
+    }
+    // Vérification incomplète : le prochain clic doit vraiment recontacter Stripe.
+    if (result.errors.length) releaseFamilyRefresh(throttleKey);
     if (result.errors.length) {
       console.error('[refreshStudentStripePayments]', studentId, result.errors.slice(0, 5));
     }
@@ -2608,9 +2685,59 @@ export async function refreshStudentStripePaymentsAction(
         `[refreshStudentStripePayments] famille de ${studentId} : ${result.fixed} régularisé(s), ${result.inserted} ajouté(s), ${result.updated} mis à jour.`,
       );
     }
-    return { success: true, changed: result.changed };
+    // Clic manuel : si Stripe n'a pas pu être joint, on le dit au lieu d'afficher « à jour ».
+    if (opts.force && !result.changed && result.errors.length) {
+      return { success: false, changed: false, error: 'Stripe est injoignable pour le moment. Réessayez dans un instant.' };
+    }
+    return { success: true, changed: result.changed, fixed: result.fixed, inserted: result.inserted };
   } catch (err: any) {
     console.error('[refreshStudentStripePayments] Erreur:', err);
+    return { success: false, changed: false, error: 'Vérification Stripe impossible.' };
+  }
+}
+
+/** Anti-rafale de la synchronisation légère (par instance serveur). */
+let lastRecentStripeSyncAt = 0;
+const RECENT_STRIPE_SYNC_MIN_INTERVAL_MS = 3 * 60 * 1000;
+
+/**
+ * Synchronisation légère lancée à l'ouverture d'un écran admin (liste des élèves,
+ * facturation) : les mensualités payées ces derniers jours et les prélèvements
+ * refusés puis encaissés sont mis à jour sans attendre la tâche de nuit.
+ * `changed` = l'écran doit être rechargé.
+ */
+export async function syncRecentStripePaymentsAction(): Promise<{ success: boolean; changed: boolean; error?: string }> {
+  try {
+    const user = await currentUser();
+    const email = user?.primaryEmailAddress?.emailAddress || user?.emailAddresses?.[0]?.emailAddress || '';
+    if (!email || !isAdminEmail(email)) {
+      return { success: false, changed: false, error: 'Accès réservé aux administrateurs.' };
+    }
+    const now = Date.now();
+    if (now - lastRecentStripeSyncAt < RECENT_STRIPE_SYNC_MIN_INTERVAL_MS) return { success: true, changed: false };
+    lastRecentStripeSyncAt = now;
+
+    const { syncRecentPaidInvoices } = await import('@/lib/stripe-invoice-sync');
+    const report = await syncRecentPaidInvoices(7);
+    for (const studentId of report.touchedStudents) {
+      try {
+        await syncStudentPaidStatus(studentId);
+      } catch (e) {
+        console.error('[syncRecentStripePayments] paid status', studentId, e);
+      }
+    }
+    if (report.errors.length) {
+      console.error('[syncRecentStripePayments]', report.errors.slice(0, 5));
+    }
+    const changed = report.inserted + report.updated + report.reconciledFailed > 0;
+    if (changed) {
+      console.log(
+        `[syncRecentStripePayments] ${report.inserted} ajoutée(s), ${report.updated} mise(s) à jour, ${report.reconciledFailed} échec(s) régularisé(s).`,
+      );
+    }
+    return { success: true, changed };
+  } catch (err: any) {
+    console.error('[syncRecentStripePayments] Erreur:', err);
     return { success: false, changed: false, error: 'Vérification Stripe impossible.' };
   }
 }

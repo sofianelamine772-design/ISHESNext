@@ -139,13 +139,68 @@ describe('Webhook Stripe', () => {
     expect(mockRecordInvoice).toHaveBeenCalledWith(expect.objectContaining({ invoice, status: 'succeeded' }));
   });
 
-  it('invoice.paid après un prélèvement normal → ignoré (payment_succeeded suffit, pas de doublon)', async () => {
-    const invoice = { id: 'in_norm', billing_reason: 'subscription_cycle', subscription: null, paid_out_of_band: false };
+  it('invoice.paid après un prélèvement normal → enregistrée aussi (idempotent côté base)', async () => {
+    const invoice = { id: 'in_norm', billing_reason: 'subscription_cycle', subscription: 'sub_1', paid_out_of_band: false };
     mockConstruct.mockReturnValue({ event: { type: 'invoice.paid', data: { object: invoice } }, account: 'distanciel' });
+    mockRecordInvoice.mockResolvedValue({ action: 'unchanged', paymentId: 'p1', etudiantId: 'e1' });
 
     const res = await POST(req());
     expect(res.status).toBe(200);
-    expect(mockRecordInvoice).not.toHaveBeenCalled();
+    expect(mockRecordInvoice).toHaveBeenCalledWith(expect.objectContaining({ invoice, status: 'succeeded' }));
+  });
+
+  it('refus reçu alors que la facture est déjà payée chez Stripe (2e essai réussi) → enregistrée « réglé », sans relance', async () => {
+    const { getStripeClient } = require('@/lib/stripe-accounts');
+    const { sendPaymentReminderWithLinkAction } = require('@/app/actions/students');
+    const fresh = { id: 'in_retry', status: 'paid', billing_reason: 'subscription_cycle', subscription: 'sub_9' };
+    getStripeClient.mockReturnValueOnce({
+      subscriptions: { retrieve: jest.fn().mockResolvedValue({ metadata: {} }), update: jest.fn(), cancel: jest.fn() },
+      invoices: { list: jest.fn(), retrieve: jest.fn().mockResolvedValue(fresh) },
+    });
+    mockConstruct.mockReturnValue({
+      event: { type: 'invoice.payment_failed', data: { object: { id: 'in_retry', status: 'open', subscription: 'sub_9' } } },
+      account: 'distanciel',
+    });
+    mockRecordInvoice.mockResolvedValue({ action: 'updated', paymentId: 'p1', etudiantId: 'e1' });
+
+    const res = await POST(req());
+    expect(res.status).toBe(200);
+    expect(mockRecordInvoice).toHaveBeenCalledWith(expect.objectContaining({ invoice: fresh, status: 'succeeded' }));
+    expect(sendPaymentReminderWithLinkAction).not.toHaveBeenCalled();
+  });
+
+  it("facture au format récent de l'API (parent.subscription_details) → relue et enregistrée", async () => {
+    const { getStripeClient } = require('@/lib/stripe-accounts');
+    const fresh = { id: 'in_new', status: 'paid', billing_reason: 'subscription_cycle', subscription: 'sub_3' };
+    getStripeClient.mockReturnValueOnce({
+      subscriptions: { retrieve: jest.fn().mockResolvedValue({ metadata: {} }), update: jest.fn(), cancel: jest.fn() },
+      invoices: { list: jest.fn(), retrieve: jest.fn().mockResolvedValue(fresh) },
+    });
+    mockConstruct.mockReturnValue({
+      event: {
+        type: 'invoice.payment_succeeded',
+        data: { object: { id: 'in_new', status: 'paid', parent: { subscription_details: { subscription: 'sub_3' } } } },
+      },
+      account: 'distanciel',
+    });
+    mockRecordInvoice.mockResolvedValue({ action: 'inserted', paymentId: 'p2', etudiantId: 'e2' });
+
+    const res = await POST(req());
+    expect(res.status).toBe(200);
+    expect(mockRecordInvoice).toHaveBeenCalledWith(expect.objectContaining({ invoice: fresh, status: 'succeeded' }));
+  });
+
+  it('prélèvement refusé → ligne « échoué » enregistrée, AUCUN e-mail ni lien envoyé par le site (Stripe relance seul)', async () => {
+    const { sendPaymentReminderWithLinkAction, syncStudentPaidStatus } = require('@/app/actions/students');
+    const invoice = { id: 'in_ko', status: 'open', billing_reason: 'subscription_cycle', subscription: null };
+    mockConstruct.mockReturnValue({ event: { type: 'invoice.payment_failed', data: { object: invoice } }, account: 'distanciel' });
+    mockRecordInvoice.mockResolvedValue({ action: 'inserted', paymentId: 'p9', etudiantId: 'e9' });
+
+    const res = await POST(req());
+    expect(res.status).toBe(200);
+    expect(mockRecordInvoice).toHaveBeenCalledWith(expect.objectContaining({ invoice, status: 'failed' }));
+    expect(syncStudentPaidStatus).toHaveBeenCalledWith('e9');
+    expect(sendPaymentReminderWithLinkAction).not.toHaveBeenCalled();
   });
 
   it('invoice.voided → la ligne « échoué » est retirée et le statut recalculé', async () => {

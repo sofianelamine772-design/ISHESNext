@@ -616,13 +616,10 @@ describe('ISHES - Scénarios de tests d\'intégration fonctionnels', () => {
       expect(updatedInscription).toBeDefined();
       expect(updatedInscription.paid_status).toBe('impaye');
 
-      // 6. Vérifier que l'e-mail de relance automatique a été expédié à l'élève avec le lien de paiement
+      // 6. Le site n'envoie AUCUNE relance ni lien de paiement : Stripe relance seul
+      //    (un lien séparé pouvait faire débiter le parent deux fois).
       const { sendPaymentReminderEmail } = require('@/lib/mail');
-      expect(sendPaymentReminderEmail).toHaveBeenCalledWith(
-        'failed_card@example.com',
-        'Karim',
-        'https://mock.stripe.url' // Le lien Stripe de régularisation mocké
-      );
+      expect(sendPaymentReminderEmail).not.toHaveBeenCalled();
     });
   });
 
@@ -869,13 +866,9 @@ describe('ISHES - Scénarios de tests d\'intégration fonctionnels', () => {
       // MAIS le statut financier a impérativement basculé sur PARTIEL (car une mensualité a réussi et l'autre a échoué)
       expect(uiStudent.inscriptions[0].paid_status).toBe('partiel');
 
-      // 6. Vérifier que la relance a été expédiée avec le lien de régularisation
+      // 6. Aucune relance envoyée par le site : Stripe relance seul
       const { sendPaymentReminderEmail } = require('@/lib/mail');
-      expect(sendPaymentReminderEmail).toHaveBeenCalledWith(
-        'eleve.multi@example.com',
-        'Imam',
-        expect.any(String)
-      );
+      expect(sendPaymentReminderEmail).not.toHaveBeenCalled();
 
       // 7. Vérifier que le paiement échoué est bien listé dans l'historique (pour l'onglet Facturation)
       const failedPayment = mockDb.paiements.find(p => p.etudiant_id === uiStudent.id && p.status === 'failed');
